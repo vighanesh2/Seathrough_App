@@ -3,9 +3,48 @@ import type { Metadata } from "next";
 /** Production origin. Every canonical, sitemap and social URL is built from this. */
 export const SITE_URL = "https://seethroughus.com";
 export const SITE_NAME = "SeeThrough";
-export const SITE_TAGLINE = "The AI tutor that draws while it explains";
+/** Brand alternate for Google site-name / WebSite JSON-LD. */
+export const SITE_ALTERNATE_NAME = "SeeThroughUS";
+export const SITE_TAGLINE = "Your AI Visual Learning Companion";
+/** Blue link title shown in Google search results. */
+export const SITE_TITLE =
+  "SeeThrough – Your AI Visual Learning Companion";
+/** Meta description / Google snippet. */
 export const SITE_DESCRIPTION =
-  "SeeThrough is a visual AI tutor and study tool. Ask any question by voice or text and it draws the answer on a whiteboard while it explains, with diagrams, system maps and 3D.";
+  "Understand anything, not just read about it. Explore complex topics through interactive visual explanations, diagrams and AI-powered tutoring.";
+export const SITE_OG_TITLE = "SeeThrough | Don't Just Read. Understand.";
+export const SITE_OG_DESCRIPTION =
+  "Learn anything through AI-powered visual explanations.";
+export const SITE_KEYWORDS = [
+  "SeeThrough",
+  "SeeThroughUS",
+  "SeeThrough US",
+  "SeeThrough AI",
+  "AI visual learning",
+  "AI whiteboard tutor",
+  "AI study tool",
+] as const;
+
+/** Public social profiles (footer icons + JSON-LD sameAs). */
+export const SITE_SOCIAL = [
+  {
+    id: "youtube",
+    label: "YouTube",
+    href: "https://www.youtube.com/@SeeThrough-g8k",
+  },
+  {
+    id: "instagram",
+    label: "Instagram",
+    href: "https://www.instagram.com/seethrough_io/",
+  },
+  {
+    id: "tiktok",
+    label: "TikTok",
+    href: "https://www.tiktok.com/@seethrough737",
+  },
+] as const;
+
+export const SITE_SAME_AS = SITE_SOCIAL.map((s) => s.href);
 
 /** Routes we want in search results (and in sitemap.xml). Keep in sync with public products. */
 export const INDEXABLE_ROUTES = [

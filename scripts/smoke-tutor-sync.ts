@@ -197,15 +197,15 @@ function text(id: string, t0: number, body: string): DrawCommand {
   assert.equal(mathToSpeech("½"), "1 over 2");
   assert.equal(mathToSpeech("\\frac{1}{2}"), "1 over 2");
   assert.equal(mathToSpeech("$\\frac{3}{4}$"), "3 over 4");
-  assert.equal(mathToSpeech("3x^2"), "3 x squared");
-  assert.equal(mathToSpeech("3x²"), "3 x squared");
-  assert.equal(mathToSpeech("x^3"), "x cubed");
-  assert.equal(mathToSpeech("x^{n}"), "x to the n");
-  assert.equal(mathToSpeech("2x + 6 = 14"), "2 x plus 6 equals 14");
-  assert.equal(mathToSpeech("x = 1/2"), "x equals 1 over 2");
-  assert.equal(mathToSpeech("x = -5"), "x equals negative 5");
-  assert.equal(mathToSpeech("2x - 5 = 16"), "2 x minus 5 equals 16");
-  assert.equal(mathToSpeech("x-y"), "x minus y");
+  assert.equal(mathToSpeech("3x^2"), "3 ex squared");
+  assert.equal(mathToSpeech("3x²"), "3 ex squared");
+  assert.equal(mathToSpeech("x^3"), "ex cubed");
+  assert.equal(mathToSpeech("x^{n}"), "ex to the en");
+  assert.equal(mathToSpeech("2x + 6 = 14"), "2 ex plus 6 equals 14");
+  assert.equal(mathToSpeech("x = 1/2"), "ex equals 1 over 2");
+  assert.equal(mathToSpeech("x = -5"), "ex equals negative 5");
+  assert.equal(mathToSpeech("2x - 5 = 16"), "2 ex minus 5 equals 16");
+  assert.equal(mathToSpeech("x-y"), "ex minus why");
   assert.ok(
     mathToSpeech("the left-hand side").includes("left-hand"),
     "word hyphens stay put",
@@ -213,15 +213,27 @@ function text(id: string, t0: number, body: string): DrawCommand {
   assert.equal(mathToSpeech("and/or"), "and/or");
   assert.equal(
     mathToSpeech("\\sqrt{x+1}"),
-    "the square root of x plus 1",
+    "the square root of ex plus 1",
   );
-  assert.ok(mathToSpeech("πr^2").includes("pi"));
+  assert.ok(mathToSpeech("πr^2").includes("pie") || mathToSpeech("πr^2").includes("pi"));
   assert.ok(mathToSpeech("πr^2").includes("squared"));
-  assert.equal(mathToSpeech("3(x+1) = 12"), "3 times x plus 1 equals 12");
+  assert.equal(mathToSpeech("3(x+1) = 12"), "3 times ex plus 1 equals 12");
   assert.ok(
     !mathToSpeech("(x+1)/2").toLowerCase().includes("parenthesis"),
     "grouping is not spoken as parentheses",
   );
+  // Lists / vectors: [1,2] → "1 comma 2"
+  assert.equal(mathToSpeech("[1,2]"), "1 comma 2");
+  assert.equal(mathToSpeech("[1, 2, 3]"), "1 comma 2 comma 3");
+  assert.equal(mathToSpeech("v = [1,2]"), "vee equals 1 comma 2");
+  assert.equal(mathToSpeech("(1,2)"), "1 comma 2");
+  assert.equal(mathToSpeech("{1,2}"), "the set 1 comma 2");
+  assert.ok(mathToSpeech("|x|").includes("absolute value"));
+  assert.ok(mathToSpeech("|x|").includes("ex"));
+  assert.equal(mathToSpeech("5!"), "5 factorial");
+  assert.equal(mathToSpeech("50%"), "50 percent");
+  assert.ok(mathToSpeech("x ∈ (0,1)").includes("is in"));
+  assert.ok(mathToSpeech("\\vec{v}").toLowerCase().includes("vector"));
   assert.ok(
     estimateSpeechMs("x = 1/2") > estimateSpeechMs("hello"),
     "spoken math is paced by how long it takes to say",
@@ -238,15 +250,18 @@ function text(id: string, t0: number, body: string): DrawCommand {
     mathToSpeech("client → API → Redis lookup → redirect"),
     "client to API to Redis lookup to redirect",
   );
-  assert.equal(mathToSpeech("A => B"), "A to B");
+  assert.equal(mathToSpeech("A => B"), "ay to bee");
   assert.ok(
     !mathToSpeech("Create: client -> API -> store").includes("greater"),
     "arrows are not read as greater than",
   );
-  assert.equal(mathToSpeech("x > 5"), "x greater than 5");
-  assert.equal(mathToSpeech("x <= 5"), "x less than or equal to 5");
+  assert.equal(mathToSpeech("x > 5"), "ex greater than 5");
+  assert.equal(mathToSpeech("x <= 5"), "ex less than or equal to 5");
   assert.equal(mathToSpeech("long_url and conversation_id"), "long url and conversation id");
-  assert.ok(mathToSpeech("x_1").includes("sub"), "math subscripts stay subscripts");
+  assert.ok(
+    mathToSpeech("x_1").includes("sub") && mathToSpeech("x_1").includes("ex"),
+    "math subscripts stay subscripts",
+  );
   assert.ok(
     !mathToSpeech("sub-100ms").includes("minus"),
     "compound measures keep their hyphen",

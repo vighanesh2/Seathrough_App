@@ -1,5 +1,7 @@
+import { getUserFromRequest } from "@/lib/auth/requestUser";
 import { envPresence } from "@/lib/env";
 import { toUserFacingError } from "@/lib/errors/userFacing";
+import { ingestTurnIntoKnowledgeGraph } from "@/lib/graph-rag/ingestTurn";
 import { withLlmApi } from "@/lib/llm/withLlmApi";
 import {
   planVoiceLesson,
@@ -11,6 +13,24 @@ import type { ChatMessage } from "@/lib/voice-tutor/sessionTypes";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+function scheduleGraphIngest(input: {
+  userId: string | null;
+  sessionId: string;
+  userText: string;
+  turn: Awaited<ReturnType<typeof runVoiceTurn>>;
+}) {
+  if (!input.userId || !input.sessionId) return;
+  if (!input.userText.trim() && !input.turn.say?.trim()) return;
+  void ingestTurnIntoKnowledgeGraph({
+    userId: input.userId,
+    sessionId: input.sessionId,
+    userText: input.userText,
+    turn: input.turn,
+  }).catch((error) => {
+    console.warn("[graph-rag] async ingest failed", error);
+  });
+}
 
 export async function POST(request: Request) {
   return withLlmApi(request, "voice-tutor", async () => {
@@ -34,6 +54,7 @@ export async function POST(request: Request) {
       diagrams?: unknown;
       priorLesson?: unknown;
       style?: unknown;
+      sessionId?: unknown;
     };
 
     const mode =
@@ -52,6 +73,10 @@ export async function POST(request: Request) {
     const clarifyAside = body.clarifyAside === true;
     const partialAside = body.partialAside === true;
     const deferredClose = body.deferredClose === true;
+    const sessionId =
+      typeof body.sessionId === "string" && body.sessionId.trim().length > 0
+        ? body.sessionId.trim().slice(0, 100)
+        : "";
     const avoidedFocusOptions = Array.isArray(body.avoidedFocusOptions)
       ? body.avoidedFocusOptions.filter(
           (o): o is string => typeof o === "string" && o.trim().length > 0,
@@ -103,6 +128,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "Say something to continue." }, { status: 400 });
     }
 
+    const user = await getUserFromRequest(request);
+    const userId = user?.id ?? null;
+
     if (mode === "plan") {
       const presence = envPresence();
       if (!presence.GROQ_API_KEY && !presence.OPENAI_API_KEY) {
@@ -124,6 +152,14 @@ export async function POST(request: Request) {
         diagrams,
         priorLesson,
         style,
+        sessionId: sessionId || undefined,
+        userId,
+      });
+      scheduleGraphIngest({
+        userId,
+        sessionId,
+        userText: topic || userText,
+        turn,
       });
       return Response.json(turn);
     }
@@ -145,6 +181,14 @@ export async function POST(request: Request) {
       lessonContext,
       diagrams,
       style,
+      sessionId: sessionId || undefined,
+      userId,
+    });
+    scheduleGraphIngest({
+      userId,
+      sessionId,
+      userText,
+      turn,
     });
     return Response.json(turn);
   } catch (error) {

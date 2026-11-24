@@ -26,6 +26,7 @@ import {
   buildPhysicsTutorContext,
   formatPhysicsVoiceContextBlock,
 } from "@/lib/physics-tutor/context";
+import { buildGraphRagPromptBlock } from "@/lib/graph-rag/context";
 import { looksLikePhysicsAsk } from "@/lib/voice-tutor/vfptGate";
 import {
   sketchSpecFromRaw,
@@ -1097,8 +1098,16 @@ export async function runVoiceTurn(input: {
   diagrams?: boolean;
   /** News mode pulls live reporting + board quotes/photos. */
   style?: VoiceTutorStyle;
+  /** Smart Tutor session id — scopes GraphRAG session nodes. */
+  sessionId?: string;
+  /** Signed-in user id for GraphRAG (optional; curriculum still retrieves). */
+  userId?: string | null;
 }): Promise<TurnResponse> {
   const style: VoiceTutorStyle = input.style === "news" ? "news" : "default";
+  const graphScope = {
+    userId: input.userId ?? null,
+    sessionId: input.sessionId ?? null,
+  };
   if (input.mode === "greet") {
     return {
       say:
@@ -1146,6 +1155,11 @@ export async function runVoiceTurn(input: {
       .filter(Boolean)
       .join("\n");
 
+    const graphBlock = await buildGraphRagPromptBlock({
+      query: `${topic} ${userText}`.trim(),
+      ...graphScope,
+    });
+
     // End-of-lesson parked doubts → 25% / 25% / full scaffold for the client to drip.
     if (deferred) {
       try {
@@ -1155,6 +1169,8 @@ export async function runVoiceTurn(input: {
 The student parked a doubt mid-lesson. Build an INCREMENTAL spoken scaffold.
 Student speech may be messy — never echo their raw words.
 ${ctxBlock ? `Lesson context:\n${ctxBlock}` : ""}
+${graphBlock}
+Ground the answer in the knowledge-graph evidence when present; if thin, say you are unsure instead of inventing.
 Return ONLY JSON:
 {
   "piece1": "≈25% — ONE short new lever only (1-2 sentences). Do not fully solve.",
@@ -1224,6 +1240,8 @@ Rules:
 Active topic: "${topic}".
 Student spoke by voice — may be messy. Never echo their raw words.
 ${ctxBlock ? `Lesson context:\n${ctxBlock}` : ""}
+${graphBlock}
+Prefer knowledge-graph evidence over unsupported memory; if missing, stay cautious.
 Return ONLY JSON:
 {
   "say": "${partial ? "2 short spoken sentences that PARTIALLY answer their doubt NOW using the lesson context — not a full lecture, not 'look at the marked line' alone" : "2-4 short spoken sentences that clear up THEIR confusion (application-first)"}",
@@ -1425,6 +1443,10 @@ ${
       const physicsBlock = looksLikePhysicsAsk(clean)
         ? `\n${formatPhysicsVoiceContextBlock(buildPhysicsTutorContext(clean))}\n`
         : "";
+      const graphBlock = await buildGraphRagPromptBlock({
+        query: clean,
+        ...graphScope,
+      });
       // Research before explaining — never guess what an unfamiliar name means.
       const found = await researchTopic(clean, style);
       const research = researchPromptBlock(clean, found.notes, style);
@@ -1476,7 +1498,7 @@ Never say "here's what X is about", "let's unpack", or "the marked line".
 highlight and every targetPhrase MUST be copied verbatim from definition.
 annotations: 1-2 apply-units max.
 Always set diagramKind to "none" for news.
-${research}${annotationFewShotBlock()}${priorBlock}`
+${physicsBlock}${graphBlock}${research}${annotationFewShotBlock()}${priorBlock}`
           : `You are a clear, accurate tutor for ANY subject (history, science, math, literature, etc.).
 Teach in this exact order: definition → key concepts → one example.
 Return ONLY JSON (no tool calls, no markdown):
@@ -1516,7 +1538,8 @@ diagramKind routing (gutter figure — never overlaps the passage):
 - none: circles + text are enough (most history / pure verbal topics).
 - auto: let the server choose (preferred default).
 Never invent a physics field diagram for non-physics subjects.
-${physicsBlock}${research}${annotationFewShotBlock()}${priorBlock}`;
+Prefer knowledge-graph / curriculum evidence when present; if evidence is thin, say uncertainty instead of inventing facts.
+${physicsBlock}${graphBlock}${research}${annotationFewShotBlock()}${priorBlock}`;
 
       // Simple draft first — much more reliable than a huge beats schema on Groq.
       // A malformed draft falls through to the tighter retry (not the offline stub).
@@ -1564,10 +1587,11 @@ ${physicsBlock}${research}${annotationFewShotBlock()}${priorBlock}`;
           style === "news"
             ? `Return JSON only: { "topic", "definition", "keyConcepts", "example", "highlight", "rememberTip", "checkAsk" }.
 definition = 2-3 sentences of what happened (who/what/when/where). keyConcepts = 3 reported facts/causes. example = why it happened and why it matters, with outlet attribution, 3-5 sentences. Never invent quotes or numbers. Never use "here's what X is about".
-${research}`
+${graphBlock}${research}`
             : `Return JSON only: { "topic", "definition", "keyConcepts", "example", "highlight", "rememberTip", "checkAsk" }.
 definition = 2-3 sentences of what it IS. keyConcepts = 3 short teaching sentences. example = one concrete case, 3-5 sentences. For World War II include years, sides, and why it mattered. Never use "here's what X is about".
-${research}`,
+Prefer knowledge-graph evidence when present; if thin, stay cautious.
+${physicsBlock}${graphBlock}${research}`,
         user: `${clean}${learnerBlock}`,
       });
       const retry = retryRaw as LessonDraft;

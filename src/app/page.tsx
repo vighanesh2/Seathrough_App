@@ -1,19 +1,38 @@
 import type { Metadata } from "next";
 import { MarketingHome } from "@/components/site/MarketingHome";
 import {
+  SITE_ALTERNATE_NAME,
   SITE_DESCRIPTION,
+  SITE_KEYWORDS,
   SITE_NAME,
-  SITE_TAGLINE,
+  SITE_OG_DESCRIPTION,
+  SITE_OG_TITLE,
+  SITE_SAME_AS,
+  SITE_TITLE,
   SITE_URL,
   jsonLd,
   pageMetadata,
 } from "@/lib/seo";
 
-const HOME_TITLE = `${SITE_NAME} – ${SITE_TAGLINE}`;
+const base = pageMetadata({
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  path: "/",
+});
 
 export const metadata: Metadata = {
-  ...pageMetadata({ title: HOME_TITLE, description: SITE_DESCRIPTION, path: "/" }),
-  title: { absolute: HOME_TITLE },
+  ...base,
+  title: { absolute: SITE_TITLE },
+  keywords: [...SITE_KEYWORDS],
+  robots: {
+    index: true,
+    follow: true,
+  },
+  openGraph: {
+    ...base.openGraph,
+    title: SITE_OG_TITLE,
+    description: SITE_OG_DESCRIPTION,
+  },
 };
 
 const structuredData = {
@@ -23,25 +42,25 @@ const structuredData = {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: SITE_NAME,
+      alternateName: SITE_ALTERNATE_NAME,
       url: SITE_URL,
       logo: `${SITE_URL}/SeeThrough_logo.png`,
-      sameAs: [
-        "https://www.youtube.com/@SeeThrough-g8k",
-        "https://www.instagram.com/seethrough_io/",
-        "https://www.tiktok.com/@seethrough737",
-      ],
+      sameAs: [...SITE_SAME_AS],
     },
     {
       "@type": "WebSite",
       "@id": `${SITE_URL}/#website`,
       name: SITE_NAME,
+      alternateName: SITE_ALTERNATE_NAME,
       url: SITE_URL,
       publisher: { "@id": `${SITE_URL}/#organization` },
+      inLanguage: "en-US",
     },
     {
       "@type": "SoftwareApplication",
       "@id": `${SITE_URL}/#app`,
       name: SITE_NAME,
+      alternateName: SITE_ALTERNATE_NAME,
       url: SITE_URL,
       description: SITE_DESCRIPTION,
       applicationCategory: "EducationalApplication",
@@ -62,7 +81,10 @@ const structuredData = {
 export default function HomePage() {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd(structuredData)}
+      />
       <MarketingHome />
     </>
   );

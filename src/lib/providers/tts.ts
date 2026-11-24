@@ -13,7 +13,7 @@ export type TtsResult = {
 
 /** Prefer SRE when the line has TeX / unicode math / calculus spellings. */
 function prefersDynamicMath(text: string): boolean {
-  return /\$|\\\(|\\\[|\\begin\{|\\frac|\\int|\\sum|\\sqrt|\\partial|\\nabla|\\mu|\\pi|\\theta|[πμθε∫∂∇√∞]|\bd[a-zA-Z]?\s*\/\s*d[a-zA-Z]/.test(
+  return /\$|\\\(|\\\[|\\begin\{|\\frac|\\int|\\sum|\\sqrt|\\partial|\\nabla|\\vec|\\mu|\\pi|\\theta|[πμθε∫∂∇√∞]|\bd[a-zA-Z]?\s*\/\s*d[a-zA-Z]/.test(
     text,
   );
 }

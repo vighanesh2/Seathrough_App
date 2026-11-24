@@ -377,6 +377,19 @@ export function envPresence() {
     NEXT_PUBLIC_SUPABASE_URL: Boolean(optional("NEXT_PUBLIC_SUPABASE_URL")),
     NEXT_PUBLIC_SUPABASE_ANON_KEY: Boolean(optional("NEXT_PUBLIC_SUPABASE_ANON_KEY")),
     SUPABASE_SERVICE_ROLE_KEY: Boolean(optional("SUPABASE_SERVICE_ROLE_KEY")),
+    GRAPH_RAG_ENABLED: (() => {
+      const raw = optional("GRAPH_RAG_ENABLED")?.toLowerCase();
+      if (raw === "0" || raw === "false" || raw === "off" || raw === "no") {
+        return false;
+      }
+      if (raw === "1" || raw === "true" || raw === "on" || raw === "yes") {
+        return true;
+      }
+      return Boolean(
+        optional("NEXT_PUBLIC_SUPABASE_URL") &&
+          optional("SUPABASE_SERVICE_ROLE_KEY"),
+      );
+    })(),
     SEETHROUGH_ADMIN_PASSWORD: Boolean(optional("SEETHROUGH_ADMIN_PASSWORD")),
     GITHUB_APP_ID: Boolean(optional("GITHUB_APP_ID")),
     GITHUB_APP_SLUG: Boolean(optional("GITHUB_APP_SLUG")),

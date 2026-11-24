@@ -37,11 +37,21 @@ export async function requestVoiceTurn(input: {
   priorLesson?: { topic: string; summary: string };
   /** News mode pulls live reporting onto the board. */
   style?: VoiceTutorStyle;
+  /** Smart Tutor session id for GraphRAG scoping. */
+  sessionId?: string;
+  /** Bearer token so the server can attribute GraphRAG writes to the user. */
+  accessToken?: string | null;
   signal?: AbortSignal;
 }): Promise<TurnResponse> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (input.accessToken) {
+    headers.Authorization = `Bearer ${input.accessToken}`;
+  }
   const res = await fetch("/api/voice-tutor/turn", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       mode: input.mode,
       userText: input.userText,
@@ -61,6 +71,7 @@ export async function requestVoiceTurn(input: {
       lessonContext: input.lessonContext,
       priorLesson: input.priorLesson,
       style: input.style,
+      sessionId: input.sessionId,
     }),
     signal: input.signal,
   });

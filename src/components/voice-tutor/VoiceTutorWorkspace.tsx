@@ -7,10 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
+import Link from "next/link";
 import {
   FileDown,
   ImagePlus,
   Loader2,
+  Network,
   PanelLeft,
 } from "lucide-react";
 import { HistoryRail } from "@/components/voice-tutor/HistoryRail";
@@ -385,14 +387,18 @@ export function VoiceTutorWorkspace({
   const followUpCountRef = useRef(0);
   /** "Building on …" label while a follow-up section is being planned. */
   const [continuing, setContinuing] = useState<string | null>(null);
-  const { loading: authLoading } = useAuth();
+  const { loading: authLoading, accessToken } = useAuth();
   const { beginConversation } = useQuestionAccess();
   const authLoadingRef = useRef(authLoading);
   const beginConversationRef = useRef(beginConversation);
+  const accessTokenRef = useRef(accessToken);
   useEffect(() => {
     authLoadingRef.current = authLoading;
     beginConversationRef.current = beginConversation;
   }, [authLoading, beginConversation]);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  }, [accessToken]);
   /** Wait (briefly) for the sign-in check so early questions are gated too. */
   async function settleAuth() {
     for (let i = 0; i < 40 && authLoadingRef.current; i += 1) {
@@ -450,6 +456,16 @@ export function VoiceTutorWorkspace({
   const micOnRef = useRef(micOn);
   const messagesRef = useRef(messages);
   const sessionIdRef = useRef(sessionId);
+  /** Always attach sessionId + auth for GraphRAG scoping. */
+  function voiceTurn(
+    input: Parameters<typeof requestVoiceTurn>[0],
+  ): ReturnType<typeof requestVoiceTurn> {
+    return requestVoiceTurn({
+      ...input,
+      sessionId: input.sessionId ?? sessionIdRef.current,
+      accessToken: input.accessToken ?? accessTokenRef.current,
+    });
+  }
   const busyRef = useRef(busy);
   const speakingRef = useRef(false);
   const listenLoopActiveRef = useRef(false);
@@ -1163,7 +1179,7 @@ export function VoiceTutorWorkspace({
     const shortAsk =
       question.length > 90 ? `${question.slice(0, 87).trim()}…` : question;
     try {
-      const turn = await requestVoiceTurn({
+      const turn = await voiceTurn({
         mode: "chat",
         userText: question,
         messages: messagesRef.current,
@@ -1528,7 +1544,7 @@ export function VoiceTutorWorkspace({
     try {
       let planned: TurnResponse;
       try {
-        planned = await requestVoiceTurn({
+        planned = await voiceTurn({
           mode: "plan",
           userText: question,
           topic: question,
@@ -1647,7 +1663,7 @@ export function VoiceTutorWorkspace({
       ? `Here's one piece now: ${lessonContext.highlight}. We'll keep building from there.`
       : `Here's one piece of ${topic} now — we'll keep building from there.`;
     try {
-      const turn = await requestVoiceTurn({
+      const turn = await voiceTurn({
         mode: "chat",
         userText: question,
         messages: messagesRef.current,
@@ -1972,7 +1988,7 @@ export function VoiceTutorWorkspace({
         (awaitingFocus
           ? pendingTopicRef.current
           : extractTopicFromNudge(text) || text) || "";
-      const turn = await requestVoiceTurn({
+      const turn = await voiceTurn({
         mode: "chat",
         userText: text,
         messages: messagesRef.current,
@@ -2091,7 +2107,7 @@ export function VoiceTutorWorkspace({
             for (let attempt = 0; attempt < 2 && !nextPlan; attempt += 1) {
               if (lessonPausedRef.current) return;
               try {
-                const planned = await requestVoiceTurn({
+                const planned = await voiceTurn({
                   mode: "plan",
                   userText: turn.topic,
                   topic: turn.topic,
@@ -2336,7 +2352,7 @@ export function VoiceTutorWorkspace({
       setBusy(true);
       busyRef.current = true;
       try {
-        const turn = await requestVoiceTurn({
+        const turn = await voiceTurn({
           mode: "greet",
           messages: [],
           style: styleRef.current,
@@ -2818,6 +2834,21 @@ export function VoiceTutorWorkspace({
             />
           </div>
           <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              asChild
+              className={cn("gap-1.5", INSPECT_CHIP)}
+            >
+              <Link
+                href={`/smart-tutor/knowledge-graph?sessionId=${encodeURIComponent(sessionId)}`}
+                aria-label="Open knowledge graph"
+              >
+                <Network className="size-3.5" />
+                <span className="hidden sm:inline">Knowledge Graph</span>
+              </Link>
+            </Button>
             <Button
               type="button"
               variant="outline"

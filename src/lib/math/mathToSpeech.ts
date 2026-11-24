@@ -2,80 +2,18 @@
  * Turn written math into something a TTS voice can say out loud.
  * Captions and the board stay as written; only speech goes through this.
  */
-
-const UNICODE_FRACTIONS: Record<string, string> = {
-  "½": "1 over 2",
-  "⅓": "1 over 3",
-  "⅔": "2 over 3",
-  "¼": "1 over 4",
-  "¾": "3 over 4",
-  "⅕": "1 over 5",
-  "⅖": "2 over 5",
-  "⅗": "3 over 5",
-  "⅘": "4 over 5",
-  "⅙": "1 over 6",
-  "⅚": "5 over 6",
-  "⅛": "1 over 8",
-  "⅜": "3 over 8",
-  "⅝": "5 over 8",
-  "⅞": "7 over 8",
-};
+import {
+  LATEX_SPOKEN,
+  MATH_OPERATORS,
+  speakCommaSeparatedMathList,
+  speakMathLetters,
+} from "@/lib/math/mathSpeechLexicon";
 
 const NAMED_POWERS: Record<string, string> = {
   "0": "to the 0",
   "1": "to the 1",
   "2": "squared",
   "3": "cubed",
-};
-
-const GREEK: Record<string, string> = {
-  alpha: "alpha",
-  beta: "beta",
-  gamma: "gamma",
-  delta: "delta",
-  Delta: "delta",
-  theta: "theta",
-  lambda: "lambda",
-  mu: "mu",
-  pi: "pi",
-  sigma: "sigma",
-  Sigma: "sigma",
-  phi: "phi",
-  omega: "omega",
-  Omega: "omega",
-};
-
-const SIMPLE_SPOKEN: Record<string, string> = {
-  lim: "the limit of",
-  int: "the integral of",
-  times: "times",
-  div: "divided by",
-  cdot: "times",
-  pm: "plus or minus",
-  mp: "minus or plus",
-  leq: "less than or equal to",
-  geq: "greater than or equal to",
-  neq: "is not equal to",
-  approx: "approximately",
-  infty: "infinity",
-  rightarrow: "goes to",
-  leftarrow: "comes from",
-  Rightarrow: "implies",
-  Leftrightarrow: "if and only if",
-  to: "goes to",
-  ldots: "",
-  cdots: "",
-  dots: "",
-  quad: " ",
-  qquad: " ",
-  ",": " ",
-  ";": " ",
-  "!": "",
-  " ": " ",
-  pi: "pi",
-  theta: "theta",
-  alpha: "alpha",
-  beta: "beta",
 };
 
 function unwrapBraced(
@@ -156,12 +94,22 @@ function speakLatex(input: string): string {
         const braced = unwrapBraced(input, end);
         if (braced) {
           const inner = speakLatex(braced.inner).trim();
-          const root = input[after] === "["
-            ? input.slice(after + 1, end - 1)
-            : "";
-          out += root && root !== "2"
-            ? `the ${root} root of ${inner}`
-            : `the square root of ${inner}`;
+          const root =
+            input[after] === "[" ? input.slice(after + 1, end - 1) : "";
+          out +=
+            root && root !== "2"
+              ? `the ${root} root of ${inner}`
+              : `the square root of ${inner}`;
+          i = braced.end;
+          continue;
+        }
+      }
+
+      // \vec{v} → vector v
+      if (input.startsWith("\\vec", i)) {
+        const braced = unwrapBraced(input, i + 4);
+        if (braced) {
+          out += ` vector ${speakLatex(braced.inner).trim()} `;
           i = braced.end;
           continue;
         }
@@ -169,7 +117,7 @@ function speakLatex(input: string): string {
 
       const textMatch = input
         .slice(i)
-        .match(/^\\(text|mathrm|mathbf|textit|textrm)\{/);
+        .match(/^\\(text|mathrm|mathbf|textit|textrm|boldsymbol)\{/);
       if (textMatch) {
         const braced = unwrapBraced(input, i + textMatch[0].length - 1);
         if (braced) {
@@ -190,12 +138,10 @@ function speakLatex(input: string): string {
       const named = input.slice(i).match(/^\\([a-zA-Z]+)/);
       if (named) {
         const name = named[1]!;
-        if (SIMPLE_SPOKEN[name] != null) {
-          out += SIMPLE_SPOKEN[name];
-        } else if (GREEK[name]) {
-          out += GREEK[name];
+        if (LATEX_SPOKEN[name] != null) {
+          out += `${LATEX_SPOKEN[name]} `;
         } else {
-          out += name;
+          out += `${name} `;
         }
         i += named[0].length;
         continue;
@@ -204,6 +150,12 @@ function speakLatex(input: string): string {
       const esc = input[i + 1];
       if (esc && "{}%&#_$".includes(esc)) {
         out += esc;
+        i += 2;
+        continue;
+      }
+      // \, thin space
+      if (esc === ",") {
+        out += " ";
         i += 2;
         continue;
       }
@@ -228,12 +180,14 @@ function speakLatex(input: string): string {
     if (ch === "_") {
       const braced = unwrapBraced(input, i + 1);
       if (braced) {
-        out += ` sub ${speakLatex(braced.inner).trim()} `;
+        const sub = speakLatex(braced.inner).trim();
+        out += sub === "0" ? " naught " : ` sub ${sub} `;
         i = braced.end;
         continue;
       }
       if (input[i + 1]) {
-        out += ` sub ${input[i + 1]} `;
+        const sub = input[i + 1]!;
+        out += sub === "0" ? " naught " : ` sub ${sub} `;
         i += 2;
         continue;
       }
@@ -257,7 +211,7 @@ function stripMathDelimiters(input: string): string {
 function speakArrows(input: string): string {
   return input
     .replace(/<->|↔|⇔|⟷/g, " to ")
-    .replace(/-->|==>|=>|->|→|⟶|⇒|➜|➔|➞|➡|⇨/g, " to ")
+    .replace(/-->|==>|=>|->|→|⟶|⇒|➜|➔|➞|➡|⇨|↦/g, " to ")
     .replace(/<--|<-|←|⟵|⇐/g, " from ");
 }
 
@@ -277,52 +231,108 @@ function speakMarks(input: string): string {
   s = s.replace(/(\d+(?:\.\d+)?)k\b/g, "$1 thousand");
   s = s.replace(/\bp(\d{2})\b/g, "p $1");
   s = s.replace(/\bI\/O\b/g, "I O");
-  s = s.replace(/\b([A-Za-z]{2,})\/([A-Za-z]{2,})\b/g, (all, left: string, right: string) => {
-    if (all.toLowerCase() === "and/or") return all;
-    if (/^(day|days|sec|secs|second|seconds|min|mins|minute|minutes|hour|hours|user|users|request|requests)$/i.test(right)) {
-      return `${left} per ${right}`;
-    }
-    return `${left} and ${right}`;
+  s = s.replace(
+    /\b([A-Za-z]{2,})\/([A-Za-z]{2,})\b/g,
+    (all, left: string, right: string) => {
+      if (all.toLowerCase() === "and/or") return all;
+      if (
+        /^(day|days|sec|secs|second|seconds|min|mins|minute|minutes|hour|hours|user|users|request|requests)$/i.test(
+          right,
+        )
+      ) {
+        return `${left} per ${right}`;
+      }
+      return `${left} and ${right}`;
+    },
+  );
+  return s;
+}
+
+/**
+ * Lists, vectors, sets, absolute value, factorial — before generic paren stripping.
+ */
+function speakStructuredMath(input: string): string {
+  let s = input;
+
+  // 2×2 matrix written as [[1, 2], [3, 4]]
+  s = s.replace(
+    /\[\s*\[([^\[\]]+)\]\s*,\s*\[([^\[\]]+)\]\s*\]/g,
+    (_, row1: string, row2: string) => {
+      const a = speakCommaSeparatedMathList(row1, "list");
+      const b = speakCommaSeparatedMathList(row2, "list");
+      if (a && b) {
+        return ` the matrix with row 1 ${a.trim()} and row 2 ${b.trim()} `;
+      }
+      return ` ${row1} ; ${row2} `;
+    },
+  );
+
+  // Absolute value |x| or |x+1|
+  s = s.replace(
+    /(?<![\w/])\|([^|]{1,48})\|(?![\w/])/g,
+    (_, inner: string) => ` the absolute value of ${inner} `,
+  );
+
+  // Vectors / coordinate lists: [1,2] → 1 comma 2
+  s = s.replace(/\[([^\[\]]{1,100})\]/g, (all, inner: string) => {
+    const spoken = speakCommaSeparatedMathList(inner, "list");
+    if (spoken) return spoken;
+    // Single entry like [x] — drop brackets
+    const one = inner.trim();
+    return one ? ` ${one} ` : " ";
   });
+
+  // Sets {1, 2} — only when comma-separated math items
+  s = s.replace(/\{([^{}]{1,80})\}/g, (all, inner: string) => {
+    const spoken = speakCommaSeparatedMathList(inner, "set");
+    if (spoken) return spoken;
+    return all;
+  });
+
+  // Ordered pairs / tuples (1, 2) before we strip grouping parens
+  s = s.replace(/\(([^()]{1,80},[^()]{1,80})\)/g, (all, inner: string) => {
+    const spoken = speakCommaSeparatedMathList(inner, "pair");
+    if (spoken) return spoken;
+    return all;
+  });
+
+  // Factorial n! or 5!
+  s = s.replace(/(\d+|\b[A-Za-z]\b)!/g, " $1 factorial ");
+
+  // Percent
+  s = s.replace(/(\d+(?:\.\d+)?)\s*%/g, " $1 percent ");
+
+  return s;
+}
+
+function applyUnicodeOperators(input: string): string {
+  let s = input;
+  for (const [glyph, spoken] of Object.entries(MATH_OPERATORS)) {
+    if (s.includes(glyph)) {
+      s = s.split(glyph).join(spoken);
+    }
+  }
+  // Physics-friendly compound glyphs
+  s = s.replace(/μ₀|μ0/g, " mew naught ");
+  s = s.replace(/ε₀|ε0|ϵ₀|ϵ0/g, " epsilon naught ");
   return s;
 }
 
 function speakAsciiMath(input: string): string {
   let s = speakMarks(input);
-
-  for (const [glyph, spoken] of Object.entries(UNICODE_FRACTIONS)) {
-    s = s.split(glyph).join(` ${spoken} `);
-  }
-
-  s = s
-    .replace(/²/g, " squared ")
-    .replace(/³/g, " cubed ")
-    .replace(/√\s*\(([^)]+)\)/g, " the square root of $1 ")
-    .replace(/√\s*([A-Za-z0-9]+)/g, " the square root of $1 ")
-    .replace(/∫\s*_\{?([^{}\s]+)\}?\s*\^\{?([^{}\s]+)\}?/g, " the integral from $1 to $2 of ")
-    .replace(/∫/g, " the integral of ")
-    .replace(/∞/g, " infinity ")
-    // Phonetic spellings — Deepgram often misreads bare "pi" / "mu"
-    .replace(/μ₀|μ0/g, " mew naught ")
-    .replace(/ε₀|ε0/g, " epsilon naught ")
-    .replace(/π/g, " pie ")
-    .replace(/θ/g, " thay-tuh ")
-    .replace(/μ/g, " mew ")
-    .replace(/ε/g, " epsilon ")
-    .replace(/₀/g, " naught ")
-    .replace(/×|·|⋅/g, " times ")
-    .replace(/÷/g, " divided by ")
-    .replace(/±/g, " plus or minus ")
-    .replace(/≠/g, " is not equal to ")
-    .replace(/≈/g, " approximately ")
-    .replace(/°/g, " degrees ");
+  s = speakStructuredMath(s);
+  s = applyUnicodeOperators(s);
 
   // x^2, 3x^{2}, (x+1)^n — after LaTeX unwrap these are still around.
   s = s.replace(/\^\{([^{}]+)\}/g, (_, exp: string) => ` ${speakPower(exp)} `);
   s = s.replace(/\^(-?\d+|[A-Za-z])/g, (_, exp: string) => ` ${speakPower(exp)} `);
 
-  s = s.replace(/_\{([^{}]+)\}/g, " sub $1 ");
-  s = s.replace(/_([A-Za-z0-9])/g, " sub $1 ");
+  s = s.replace(/_\{([^{}]+)\}/g, (_, sub: string) =>
+    sub.trim() === "0" ? " naught " : ` sub ${sub} `,
+  );
+  s = s.replace(/_([A-Za-z0-9])/g, (_, sub: string) =>
+    sub === "0" ? " naught " : ` sub ${sub} `,
+  );
 
   // 1/2, (1/2), 3x/4 — skip word/word like and/or.
   s = s.replace(
@@ -332,6 +342,9 @@ function speakAsciiMath(input: string): string {
 
   // 2x, 3y, 4π — a number stuck to a single-letter variable.
   s = s.replace(/(\d+(?:\.\d+)?)\s*([A-Za-zπθ])\b/g, "$1 $2");
+
+  // q1, x2 → q sub 1 (charge q-1, indexed variables)
+  s = s.replace(/\b([A-Za-z])(\d+)\b/g, "$1 sub $2");
 
   // 3(x+1) → 3 times (x+1). Only a lone letter, so "We (" stays put.
   s = s.replace(/(\d+(?:\.\d+)?)\s*\(/g, "$1 times (");
@@ -345,12 +358,10 @@ function speakAsciiMath(input: string): string {
   s = s.replace(/\+/g, " plus ");
 
   // Unary minus after = ( or + or the start — not "2x - 5".
-  // Must run before "=" becomes "equals".
   s = s.replace(
     /(^|[=(+*/×÷])\s*[-−](\d+(?:\.\d+)?)/g,
     (_, lead: string, n: string) => `${lead} negative ${n}`,
   );
-  // 6-2, 2x-5, x - y. Leave word hyphens like left-hand alone.
   s = s.replace(
     /(?<=[\dπθ\)])\s*[-−–]\s*(?=[\dA-Za-zπθ\(]|negative)/g,
     " minus ",
@@ -367,8 +378,11 @@ function speakAsciiMath(input: string): string {
   s = s.replace(/</g, " less than ");
   s = s.replace(/>/g, " greater than ");
 
-  // Drop grouping marks so the voice does not say "open parenthesis".
+  // Drop remaining grouping marks so the voice does not say "open parenthesis".
   s = s.replace(/[()]/g, " ");
+
+  // Spell math letters for clearer TTS (x → ex), after operators are words.
+  s = speakMathLetters(s);
 
   return s;
 }
@@ -378,12 +392,13 @@ function tidySpoken(input: string): string {
     .replace(/\s+/g, " ")
     .replace(/\s+([,.!?;:])/g, "$1")
     .replace(/\bplus or minus\b/g, "plus or minus")
+    .replace(/\bcomma comma\b/gi, "comma")
     .trim();
 }
 
 /**
  * Speakable form of a tutor line. Leaves ordinary English alone; expands
- * fractions, powers, and operators so the voice does not spell symbols.
+ * fractions, powers, lists, and operators so the voice does not spell symbols.
  */
 export function mathToSpeech(input: string): string {
   let s = input.trim();
@@ -399,3 +414,5 @@ export function mathToSpeech(input: string): string {
   s = speakAsciiMath(s);
   return tidySpoken(s);
 }
+
+export { MATH_SPEECH_TERM_CATEGORIES } from "@/lib/math/mathSpeechLexicon";

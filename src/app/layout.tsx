@@ -8,7 +8,15 @@ import { QuestionAccessProvider } from "@/components/usage/QuestionAccess";
 import { PageTransition } from "@/components/site/PageTransition";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/seo";
+import {
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_OG_DESCRIPTION,
+  SITE_OG_TITLE,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/seo";
 import "./globals.css";
 
 const geist = Geist({
@@ -47,24 +55,29 @@ const ibmPlexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_NAME} – ${SITE_TAGLINE}`,
+    default: SITE_TITLE,
     template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
+  keywords: [...SITE_KEYWORDS],
   applicationName: SITE_NAME,
   category: "education",
+  robots: {
+    index: true,
+    follow: true,
+  },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
     url: "/",
-    title: `${SITE_NAME} – ${SITE_TAGLINE}`,
-    description: SITE_DESCRIPTION,
+    title: SITE_OG_TITLE,
+    description: SITE_OG_DESCRIPTION,
     locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
-    title: `${SITE_NAME} – ${SITE_TAGLINE}`,
-    description: SITE_DESCRIPTION,
+    title: SITE_OG_TITLE,
+    description: SITE_OG_DESCRIPTION,
   },
   icons: {
     icon: [{ url: "/SeeThrough_logo.png", type: "image/png" }],

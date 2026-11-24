@@ -168,7 +168,9 @@ export function deepgramPhonetics(input: string): string {
     .replace(/\bmu(?:\s+sub\s+0)?\b/gi, (m) =>
       /sub\s+0/i.test(m) ? "mew naught" : "mew",
     )
+    .replace(/\bepsilon(?:\s+sub\s+0)\b/gi, "epsilon naught")
     .replace(/\bpi\b/gi, "pie")
+    .replace(/\btheta\b/gi, "thay-tuh")
     .replace(/\s+/g, " ")
     .trim();
 }

@@ -9,6 +9,7 @@ import { AccountMenu } from "@/components/lms/AccountMenu";
 import { BrandMark } from "@/components/lms/BrandMark";
 import { MODE_UI } from "@/components/lms/modeUi";
 import { useStudioAccess } from "@/components/site/StudioAccess";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { ThemeToggle } from "@/components/site/ThemeToggle";
 import { useOptionalTheme } from "@/components/site/ThemeProvider";
 import { Button } from "@/components/ui/button";
@@ -374,6 +375,23 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                         {dark ? "Light mode" : "Dark mode"}
                       </span>
                     </div>
+                    <div className="mt-3 px-1">
+                      <p
+                        className={cn(
+                          "mb-2 text-[11px] font-medium tracking-[0.06em] uppercase",
+                          dark ? "text-white/40" : "text-[#a1a1aa]",
+                        )}
+                      >
+                        Follow
+                      </p>
+                      <SocialLinks
+                        linkClassName={
+                          dark
+                            ? "border-[#2a2a2e] bg-[#111113] text-white/70 hover:bg-white/10 hover:text-white"
+                            : "border-[#ececee] bg-white text-[#71717a] hover:bg-[#fafafa] hover:text-[#16161a]"
+                        }
+                      />
+                    </div>
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <SheetClose asChild>
                         <button
@@ -501,6 +519,16 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
 
           {marketing ? (
             <>
+              <SocialLinks
+                className="hidden gap-1.5 md:flex"
+                iconClassName="size-3.5"
+                linkClassName={cn(
+                  "size-8",
+                  dark
+                    ? "border-[#2a2a2e] bg-transparent text-white/70 hover:bg-white/10 hover:text-white"
+                    : "border-[#ececee] bg-transparent text-[#71717a] hover:bg-[#fafafa] hover:text-[#16161a]",
+                )}
+              />
               <ThemeToggle variant="marketing" />
               <AccountMenu
                 variant="marketing"
