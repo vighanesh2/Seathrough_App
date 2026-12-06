@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 90;
 
 /**
- * Upload a PDF / DOCX / image → extract once → chunk → store in process memory.
+ * Upload a PDF / DOCX / image → extract once → chunk → store (memory + /tmp).
  * Returns metadata only (never the full text) so the client can ask questions
  * against attachmentId without re-uploading.
  */

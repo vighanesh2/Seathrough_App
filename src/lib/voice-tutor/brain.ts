@@ -1315,12 +1315,27 @@ export async function runVoiceTurn(input: {
     };
   }
 
-  // Uploaded PDF / DOCX / image: once the student gives directions, plan a
-  // whiteboard lesson from retrieved passages. Wait for their ask — do not
-  // auto-start on upload. Skip while clarifying focus or mid-lesson asides.
+  // Resolve attached doc once. Miss must fail closed — never invent a lesson
+  // from the open web while the UI still says a file is attached.
   const attachmentId = input.attachmentId?.trim();
+  const attachment = attachmentId ? getAttachment(attachmentId) : null;
+  if (attachmentId && !attachment) {
+    console.warn("[voice-tutor/brain] attachment miss", attachmentId);
+    return {
+      say: "I lost that file from memory — please attach it again, then ask your question.",
+      action: "speak",
+      showOnBoard: false,
+    };
+  }
+  const attachmentContext = attachment
+    ? formatAttachmentContext(attachment, userText)
+    : "";
+
+  // Uploaded PDF / DOCX / image: plan from retrieved passages once the student
+  // asks. Do not auto-start on upload alone. Focus picks are handled below so
+  // topic-switch nudges still work.
   if (
-    attachmentId &&
+    attachment &&
     (input.mode === "chat" || input.mode === "plan") &&
     !input.awaitingFocus &&
     !input.teaching &&
@@ -1328,46 +1343,43 @@ export async function runVoiceTurn(input: {
     !input.partialAside &&
     !input.deferredClose
   ) {
-    const attachment = getAttachment(attachmentId);
-    if (attachment) {
-      // Broad "this document" asks → offer outline-based focuses first (usual intake).
-      const broadDocAsk =
-        input.mode === "chat" &&
-        /^(teach|explain|walk\s+me\s+through|go\s+over|cover|summarize|summary|overview|big\s+picture|main\s+ideas?|this|the\s+(document|file|pdf|doc|attachment))\b/i.test(
-          userText,
-        ) &&
-        userText.split(/\s+/).length <= 10;
-      if (broadDocAsk) {
-        const fromOutline = attachment.outline
-          .split("\n")
-          .map((l) => l.replace(/^[-*•]\s*/, "").trim())
-          .filter((l) => l.length >= 3 && l.length <= 72 && !/\.(pdf|docx?)$/i.test(l))
-          .slice(0, 4);
-        const focusOptions =
-          fromOutline.length >= 2
-            ? fromOutline
-            : [
-                "the big picture",
-                "the key definitions",
-                "one worked example",
-                "what to remember for a test",
-              ];
-        const parent = "this document";
-        return {
-          say: casualFocusSay(parent, focusOptions),
-          action: "clarify_focus",
-          topic: parent,
-          parentTopic: parent,
-          focusOptions,
-          showOnBoard: false,
-        };
-      }
-      const docTurn = await planLessonFromAttachment(attachment, userText, {
-        diagrams: input.diagrams,
-        style,
-      });
-      if (docTurn) return docTurn;
+    // Broad "this document" asks → offer outline-based focuses first.
+    const broadDocAsk =
+      input.mode === "chat" &&
+      /^(teach|explain|walk\s+me\s+through|go\s+over|cover|summarize|summary|overview|big\s+picture|main\s+ideas?|this|the\s+(document|file|pdf|doc|attachment))\b/i.test(
+        userText,
+      ) &&
+      userText.split(/\s+/).length <= 10;
+    if (broadDocAsk) {
+      const fromOutline = attachment.outline
+        .split("\n")
+        .map((l) => l.replace(/^[-*•]\s*/, "").trim())
+        .filter((l) => l.length >= 3 && l.length <= 72 && !/\.(pdf|docx?)$/i.test(l))
+        .slice(0, 4);
+      const focusOptions =
+        fromOutline.length >= 2
+          ? fromOutline
+          : [
+              "the big picture",
+              "the key definitions",
+              "one worked example",
+              "what to remember for a test",
+            ];
+      const parent = "this document";
+      return {
+        say: casualFocusSay(parent, focusOptions),
+        action: "clarify_focus",
+        topic: parent,
+        parentTopic: parent,
+        focusOptions,
+        showOnBoard: false,
+      };
     }
+    const docTurn = await planLessonFromAttachment(attachment, userText, {
+      diagrams: input.diagrams,
+      style,
+    });
+    if (docTurn) return docTurn;
   }
 
   // Mid-lesson clarify / partial, or end-of-lesson deferred scaffold.
@@ -1383,6 +1395,9 @@ export async function runVoiceTurn(input: {
       ctx?.beatSay ? `Tutor was saying: ${ctx.beatSay}` : "",
       ctx?.highlight ? `Marked line: ${ctx.highlight}` : "",
       ctx?.rememberTip ? `Remember tip: ${ctx.rememberTip}` : "",
+      attachmentContext
+        ? `Attached document (answer from this when relevant):\n${attachmentContext}`
+        : "",
     ]
       .filter(Boolean)
       .join("\n");
@@ -1395,6 +1410,7 @@ export async function runVoiceTurn(input: {
           system: `You are SeeThrough Voice Tutor closing a lesson on "${topic}".
 The student parked a doubt mid-lesson. Build an INCREMENTAL spoken scaffold.
 Student speech may be messy — never echo their raw words.
+When an attached document is present, ground the answer in those passages.
 ${ctxBlock ? `Lesson context:\n${ctxBlock}` : ""}
 Return ONLY JSON:
 {
@@ -1464,6 +1480,7 @@ Rules:
         system: `You are SeeThrough Voice Tutor mid-lesson clarifier.
 Active topic: "${topic}".
 Student spoke by voice — may be messy. Never echo their raw words.
+When an attached document is present, ground the answer in those passages — do not invent outside them.
 ${ctxBlock ? `Lesson context:\n${ctxBlock}` : ""}
 Return ONLY JSON:
 {
@@ -1471,7 +1488,7 @@ Return ONLY JSON:
   "boardNote": "${partial ? "omit or empty" : "2-4 sentences for the lesson board: the clarified idea + how to remember/apply it"}"
 }
 Rules:
-- Answer the stuck point using the active topic and lesson context when given.
+- Answer the stuck point using the active topic, lesson context, and attached document when given.
 ${
   partial
     ? `- PARTIAL mode (live mid-lesson): give a real but incomplete answer (~half a useful piece) RIGHT NOW.
@@ -1590,6 +1607,14 @@ ${
       resolveFocusChoice(userText, parent, options) || cleanTopicLabel(userText),
       parent,
     );
+    // Focus pick after a document clarify must stay grounded in the file.
+    if (attachment) {
+      const docTurn = await planLessonFromAttachment(attachment, focus, {
+        diagrams: input.diagrams,
+        style,
+      });
+      if (docTurn) return docTurn;
+    }
     return proposeFocus(focus);
   }
 
@@ -1666,9 +1691,16 @@ ${
       const physicsBlock = looksLikePhysicsAsk(clean)
         ? `\n${formatPhysicsVoiceContextBlock(buildPhysicsTutorContext(clean))}\n`
         : "";
-      // Research before explaining — never guess what an unfamiliar name means.
-      const found = await researchTopic(clean, style);
-      const research = researchPromptBlock(clean, found.notes, style);
+      // Prefer the attached document over open-web research when one is loaded.
+      const found = attachment
+        ? {
+            notes: formatAttachmentContext(attachment, clean),
+            sources: [] as Awaited<ReturnType<typeof researchTopic>>["sources"],
+          }
+        : await researchTopic(clean, style);
+      const research = attachment
+        ? `\nATTACHED DOCUMENT (teach ONLY from this — do not invent outside it):\n${found.notes}\n`
+        : researchPromptBlock(clean, found.notes, style);
       const withSources = (plan: VoiceLessonPlan): VoiceLessonPlan =>
         found.sources.length ? { ...plan, sources: found.sources } : plan;
 
