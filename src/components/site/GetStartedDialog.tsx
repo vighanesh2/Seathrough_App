@@ -19,6 +19,12 @@ const START_OPTIONS = [
     icon: "/teacher.png",
   },
   {
+    href: "/generate-quizzes",
+    label: "Generate Quizzes",
+    hint: "Turn a topic or attached notes into multiple-choice practice cards.",
+    icon: "/teacher.png",
+  },
+  {
     href: "/system-design",
     label: "System design",
     hint: "Architecture drawn on one board as you ask.",

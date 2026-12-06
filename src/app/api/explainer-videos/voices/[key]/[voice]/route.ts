@@ -4,7 +4,9 @@ import { sampleFile } from "@/lib/explainer-video/worker";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, ctx: RouteContext<"/api/explainer-videos/voices/[key]/[voice]">) {
+type RouteContext = { params: Promise<{ key: string; voice: string }> };
+
+export async function GET(_request: Request, ctx: RouteContext) {
   const { key, voice } = await ctx.params;
   const file = sampleFile(key, voice);
   if (!file) return new Response("Not found", { status: 404 });

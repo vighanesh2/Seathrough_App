@@ -22,7 +22,7 @@ export function ThemeToggle({
       type="button"
       onClick={toggleTheme}
       className={cn(
-        "inline-flex size-9 items-center justify-center rounded-lg outline-none transition",
+        "inline-flex size-9 cursor-pointer items-center justify-center rounded-lg outline-none transition",
         marketing
           ? dark
             ? "border border-[#2a2a2e] bg-[#16161a] text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/40"

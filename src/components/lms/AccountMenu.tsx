@@ -58,7 +58,7 @@ export function AccountMenu({
           type="button"
           onClick={onLogin}
           className={cn(
-            "hidden h-9 items-center rounded-lg border px-3 text-[13px] font-medium outline-none transition sm:inline-flex",
+            "hidden h-9 cursor-pointer items-center rounded-lg border px-3 text-[13px] font-medium outline-none transition sm:inline-flex",
             dark
               ? "border-[#2a2a2e] text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/35"
               : "border-[#ececee] bg-white text-[#16161a] hover:bg-[#fafafa] focus-visible:ring-2 focus-visible:ring-[#5b4fd4]/30",

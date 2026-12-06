@@ -1,12 +1,13 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { SocialLinks } from "@/components/site/SocialLinks";
 import { TutorOrbLauncher } from "@/components/site/TutorOrbLauncher";
 import { hand } from "./shared";
 
 /**
  * Hero: the page opens where the product starts — the tutor's orb on its
- * dotted board. Tap it and it flies down into Smart Tutor and starts listening.
+ * dotted board. Tap it and it flies down into Smart Tutor, mic muted until you unmute.
  */
 export function StartLessonHero() {
   return (
@@ -23,7 +24,7 @@ export function StartLessonHero() {
           Start a lesson
         </h1>
         <p className="mt-5 max-w-md text-[16px] leading-relaxed text-[var(--lp-soft)] sm:text-[18px]">
-          Tap the orb and say a topic. It starts listening right away.
+          Tap the orb to open the tutor, then unmute the mic and say a topic.
         </p>
         <p
           aria-hidden
@@ -31,6 +32,11 @@ export function StartLessonHero() {
         >
           try “how do vaccines work?”
         </p>
+        <SocialLinks
+          className="mt-10 justify-center"
+          iconClassName="size-3.5"
+          linkClassName="size-8 border-[var(--lp-line)] bg-[var(--lp-paper)] text-[var(--lp-muted)] hover:text-[var(--lp-ink)]"
+        />
       </div>
     </section>
   );

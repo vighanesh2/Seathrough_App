@@ -7,13 +7,11 @@ import {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
 import {
   FileDown,
-  ImagePlus,
   Loader2,
-  Network,
   PanelLeft,
+  X,
 } from "lucide-react";
 import { HistoryRail } from "@/components/voice-tutor/HistoryRail";
 import {
@@ -27,7 +25,7 @@ import {
   type LessonStanza,
 } from "@/components/voice-tutor/LessonStage";
 import { VoiceOrb, type VoiceOrbState } from "@/components/voice-tutor/VoiceOrb";
-import { TutorSettingsButton } from "@/components/voice-tutor/TutorSettingsButton";
+import { TutorMoreMenu } from "@/components/voice-tutor/TutorMoreMenu";
 import { useAuth } from "@/components/AuthProvider";
 import { ProfileMenu } from "@/components/voice-tutor/ProfileMenu";
 import { useQuestionAccess } from "@/components/usage/QuestionAccess";
@@ -73,10 +71,13 @@ import {
   spokenTopicLockSay,
 } from "@/lib/voice-tutor/intakeShared";
 import {
+  clearVoiceTutorAttach,
   requestLessonImages,
   requestVoiceTurn,
+  requestVoiceTutorAttach,
   requestWhiteboard,
 } from "@/lib/voice-tutor/client";
+import type { AttachmentMeta } from "@/lib/voice-tutor/attach";
 import type { TeachingImage } from "@/lib/voice-tutor/images/types";
 import { draftsFromBeats } from "@/lib/voice-tutor/whiteboard/fromBeats";
 import { layoutWhiteboard } from "@/lib/voice-tutor/whiteboard/layout";
@@ -105,7 +106,6 @@ import {
   saveHistorySession,
 } from "@/lib/voice-tutor/historyStore";
 import { exportLessonTextPdf, exportStagePdf } from "@/lib/voice-tutor/pdfExport";
-import { consumeTutorAutostart } from "@/lib/voice-tutor/autostart";
 import {
   blobFromUrl,
   deleteSessionVisuals,
@@ -324,7 +324,19 @@ export function VoiceTutorWorkspace({
   const modelBuildingRef = useRef(false);
   /** One repair at a time — the viewer can report the same crash twice. */
   const sceneRepairingRef = useRef(false);
-  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [attachment, setAttachment] = useState<AttachmentMeta | null>(null);
+  const [attachBusy, setAttachBusy] = useState(false);
+  const attachmentIdRef = useRef<string | null>(null);
+  attachmentIdRef.current = attachment?.attachmentId ?? null;
+
+  function voiceTurn(
+    input: Parameters<typeof requestVoiceTurn>[0],
+  ): ReturnType<typeof requestVoiceTurn> {
+    return requestVoiceTurn({
+      ...input,
+      attachmentId: attachmentIdRef.current ?? undefined,
+    });
+  }
   /** Teach with: text / diagram / video / news (any mix, remembered per browser). */
   const formats = useTeachFormats();
   const formatsRef = useRef(formats);
@@ -387,18 +399,14 @@ export function VoiceTutorWorkspace({
   const followUpCountRef = useRef(0);
   /** "Building on …" label while a follow-up section is being planned. */
   const [continuing, setContinuing] = useState<string | null>(null);
-  const { loading: authLoading, accessToken } = useAuth();
+  const { loading: authLoading } = useAuth();
   const { beginConversation } = useQuestionAccess();
   const authLoadingRef = useRef(authLoading);
   const beginConversationRef = useRef(beginConversation);
-  const accessTokenRef = useRef(accessToken);
   useEffect(() => {
     authLoadingRef.current = authLoading;
     beginConversationRef.current = beginConversation;
   }, [authLoading, beginConversation]);
-  useEffect(() => {
-    accessTokenRef.current = accessToken;
-  }, [accessToken]);
   /** Wait (briefly) for the sign-in check so early questions are gated too. */
   async function settleAuth() {
     for (let i = 0; i < 40 && authLoadingRef.current; i += 1) {
@@ -456,16 +464,6 @@ export function VoiceTutorWorkspace({
   const micOnRef = useRef(micOn);
   const messagesRef = useRef(messages);
   const sessionIdRef = useRef(sessionId);
-  /** Always attach sessionId + auth for GraphRAG scoping. */
-  function voiceTurn(
-    input: Parameters<typeof requestVoiceTurn>[0],
-  ): ReturnType<typeof requestVoiceTurn> {
-    return requestVoiceTurn({
-      ...input,
-      sessionId: input.sessionId ?? sessionIdRef.current,
-      accessToken: input.accessToken ?? accessTokenRef.current,
-    });
-  }
   const busyRef = useRef(busy);
   const speakingRef = useRef(false);
   const listenLoopActiveRef = useRef(false);
@@ -2307,20 +2305,8 @@ export function VoiceTutorWorkspace({
     };
   }, []);
 
-  // Opened from the landing-page orb: start talking right away, as if the
-  // student had pressed the mic. Runs after the duplex session exists.
-  const toggleMicRef = useRef<() => Promise<void>>(async () => undefined);
-  useEffect(() => {
-    toggleMicRef.current = toggleMic;
-  });
-  useEffect(() => {
-    // Consume inside the timer so a Strict Mode re-mount doesn't eat the request.
-    const id = window.setTimeout(() => {
-      if (consumeTutorAutostart()) void toggleMicRef.current();
-    }, 120);
-    return () => window.clearTimeout(id);
-  }, []);
-
+  // The mic stays muted until the student presses it. Nothing in the tutor
+  // (opening, starting a lesson, sharing a picture) turns it on for them.
   async function toggleMic() {
     if (micOn) {
       // Student mic off only — do not cut tutor TTS mid-line.
@@ -2410,6 +2396,64 @@ export function VoiceTutorWorkspace({
     setPendingImage({ file: prepared, url: URL.createObjectURL(prepared) });
   }
 
+  async function clearAttachment() {
+    const id = attachmentIdRef.current;
+    setAttachment(null);
+    attachmentIdRef.current = null;
+    if (id) void clearVoiceTutorAttach(id);
+  }
+
+  /** PDF / DOCX / image → extract once on the server; images also keep the 3D/as-is picker. */
+  async function handleAttachFile(file: File | undefined) {
+    if (!file) return;
+    const name = file.name.toLowerCase();
+    const isImage =
+      file.type.startsWith("image/") || /\.(jpe?g|png|webp)$/.test(name);
+    const isDoc =
+      file.type === "application/pdf" ||
+      name.endsWith(".pdf") ||
+      name.endsWith(".docx") ||
+      file.type.includes("wordprocessingml");
+    const isLegacyDoc =
+      name.endsWith(".doc") && !name.endsWith(".docx");
+    if (isLegacyDoc) {
+      setError("Old .doc files aren't supported. Save as .docx or PDF and try again.");
+      return;
+    }
+    if (!isImage && !isDoc) {
+      setError("Use a PDF, .docx, or an image (JPEG, PNG, WebP).");
+      return;
+    }
+
+    setError(null);
+    setAttachBusy(true);
+    try {
+      const meta = await requestVoiceTutorAttach(file);
+      // Replace any previous attachment on the server.
+      if (attachmentIdRef.current && attachmentIdRef.current !== meta.attachmentId) {
+        void clearVoiceTutorAttach(attachmentIdRef.current);
+      }
+      setAttachment(meta);
+      attachmentIdRef.current = meta.attachmentId;
+      if (isImage) {
+        await handleImageFile(file);
+        return;
+      }
+
+      // Ready for directions — don't start teaching until the student asks.
+      const played = await speak(
+        "Got it. Tell me what you want to learn from it — a section, a concept, or the big picture — and I'll teach it on the board.",
+        { log: false },
+      );
+      if (played && micOnRef.current) startListenLoopRef.current();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Couldn't read that file.");
+      if (micOnRef.current) startListenLoopRef.current();
+    } finally {
+      setAttachBusy(false);
+    }
+  }
+
   function cancelPendingImage() {
     if (pendingImage) URL.revokeObjectURL(pendingImage.url);
     setPendingImage(null);
@@ -2437,13 +2481,8 @@ export function VoiceTutorWorkspace({
     pendingTopicRef.current = subject;
     lastParentRef.current = subject;
     setPhase("clarify_focus");
-    if (!micOnRef.current) {
-      const ok = await duplexRef.current?.acquireMic();
-      if (ok) {
-        setMicOn(true);
-        micOnRef.current = true;
-      }
-    }
+    // Mic stays as the student left it: if it's muted they pick an option by
+    // tapping or typing, and unmute themselves to answer by voice.
     const played = await speak(`${intro} ${casualFocusSay(subject, opts)}`);
     if (played && micOnRef.current) startListenLoopRef.current();
     else if (!micOnRef.current) setOrbState("idle");
@@ -2779,13 +2818,13 @@ export function VoiceTutorWorkspace({
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
         setDragOver(false);
-        void handleImageFile(event.dataTransfer.files[0]);
+        void handleAttachFile(event.dataTransfer.files[0]);
       }}
     >
       {dragOver ? (
         <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-[#16161a]/40 bg-white/70">
           <p className="text-[15px] font-medium text-[#16161a]">
-            Drop a picture to learn about it
+            Drop a PDF, Word file, or picture
           </p>
         </div>
       ) : null}
@@ -2834,21 +2873,6 @@ export function VoiceTutorWorkspace({
             />
           </div>
           <div className="pointer-events-auto flex shrink-0 items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              asChild
-              className={cn("gap-1.5", INSPECT_CHIP)}
-            >
-              <Link
-                href={`/smart-tutor/knowledge-graph?sessionId=${encodeURIComponent(sessionId)}`}
-                aria-label="Open knowledge graph"
-              >
-                <Network className="size-3.5" />
-                <span className="hidden sm:inline">Knowledge Graph</span>
-              </Link>
-            </Button>
             <Button
               type="button"
               variant="outline"
@@ -2947,6 +2971,25 @@ export function VoiceTutorWorkspace({
               onChange={onFormatsChange}
               className="mb-2"
             />
+            {attachment ? (
+              <div className="mb-2 flex items-center gap-2 rounded-lg border border-[#ececee] bg-white px-2.5 py-1.5 text-[12px] text-[#3f3f46]">
+                <span className="min-w-0 flex-1 truncate" title={attachment.name}>
+                  {attachBusy ? "Reading…" : `Attached: ${attachment.name}`}
+                  {!attachBusy && attachment.chunkCount > 1
+                    ? ` · ${attachment.chunkCount} sections`
+                    : ""}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remove attachment"
+                  title="Remove attachment"
+                  onClick={() => void clearAttachment()}
+                  className="grid size-7 shrink-0 place-items-center rounded-md text-[#71717a] transition hover:bg-[#f4f4f6] hover:text-[#16161a]"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
             <div className="flex items-center justify-center gap-2 rounded-lg border border-[#ececee] bg-white px-2 py-1.5">
               <form
                 className="min-w-0 flex-1"
@@ -2963,32 +3006,20 @@ export function VoiceTutorWorkspace({
                   placeholder={
                     phase === "ended"
                       ? "Lesson ended — tap the mic to start a new one"
-                      : "Type if needed"
+                      : attachment
+                        ? "Ask about the attached file"
+                        : "Type if needed"
                   }
-                  disabled={busy || phase === "ended"}
+                  disabled={busy || phase === "ended" || attachBusy}
                   className="h-9 w-full bg-transparent px-2 text-[13px] text-[#16161a] outline-none placeholder:text-[#71717a] disabled:opacity-50"
                 />
               </form>
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(event) => {
-                  void handleImageFile(event.target.files?.[0]);
-                  event.target.value = "";
-                }}
+              <TutorMoreMenu
+                settings={settings}
+                onSettingsChange={updateSettings}
+                onPickFile={(file) => void handleAttachFile(file)}
+                disabled={attachBusy || phase === "ended"}
               />
-              <button
-                type="button"
-                aria-label="Add a picture to learn about"
-                title="Add a picture (or drop one anywhere)"
-                onClick={() => imageInputRef.current?.click()}
-                className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#f4f4f6] text-[#16161a] transition hover:bg-[#ececee]"
-              >
-                <ImagePlus className="size-4" />
-              </button>
-              <TutorSettingsButton value={settings} onChange={updateSettings} />
             </div>
           </div>
         </div>

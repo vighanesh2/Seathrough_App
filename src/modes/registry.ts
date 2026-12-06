@@ -2,6 +2,8 @@ import { automaticDrawingMode } from "@/modules/automatic-drawing/mode";
 import { browserExperienceMode } from "@/modules/browser-experience/mode";
 import { courseCreatorMode } from "@/modules/course-creator/mode";
 import { courseGeneratorMode } from "@/modules/course-generator/mode";
+import { generateQuizzesMode } from "@/modules/generate-quizzes/mode";
+import { vibeKnowMode } from "@/modules/vibe-know/mode";
 import { explainVideoMode } from "@/modules/explain-video/mode";
 import { explainerVideosMode } from "@/modules/explainer-videos/mode";
 import { aiTutorMode } from "@/modules/ai-tutor/mode";
@@ -31,6 +33,7 @@ import type { ModeDefinition, ModeGroup, ModeId, ModeKind } from "@/modes/types"
 const ALL_MODES: ModeDefinition[] = [
   smartTutorMode,
   newsMode,
+  generateQuizzesMode,
   courseGeneratorMode,
   voiceTutorMode,
   physicsTutorMode,
@@ -40,6 +43,7 @@ const ALL_MODES: ModeDefinition[] = [
   aiTutorMode,
   aiTutorV2Mode,
   systemDesignMode,
+  vibeKnowMode,
   dataFlowMode,
   bugAnalyzerMode,
   repoScanMode,

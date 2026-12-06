@@ -23,10 +23,20 @@ import {
 } from "@/lib/voice-tutor/pickHighlight";
 import { annotationFewShotBlock } from "@/lib/voice-tutor/annotationGold";
 import {
+  formatAttachmentContext,
+  getAttachment,
+} from "@/lib/voice-tutor/attach";
+import {
+  newsDraftIsUsable,
+  newsLessonRetrySystem,
+  newsLessonSystem,
+  planFromNewsDraft,
+  type NewsLessonDraft,
+} from "@/lib/voice-tutor/newsLesson";
+import {
   buildPhysicsTutorContext,
   formatPhysicsVoiceContextBlock,
 } from "@/lib/physics-tutor/context";
-import { buildGraphRagPromptBlock } from "@/lib/graph-rag/context";
 import { looksLikePhysicsAsk } from "@/lib/voice-tutor/vfptGate";
 import {
   sketchSpecFromRaw,
@@ -1065,6 +1075,179 @@ function looksLikeOffTopicChitchat(text: string, activeTopic?: string): boolean 
   );
 }
 
+/**
+ * News lessons walk the story (what happened → how we got here → the details →
+ * why it matters → what to watch) instead of the generic definition → concepts
+ * → example shape, which restated one headline three times. null = the model
+ * gave nothing usable twice.
+ */
+async function draftNewsPlan(args: {
+  topic: string;
+  learnerBlock: string;
+  research: string;
+  priorBlock: string;
+  followUpTopic: string | null;
+}): Promise<VoiceLessonPlan | null> {
+  const user = args.followUpTopic
+    ? `My follow-up question about ${args.followUpTopic}: ${args.topic}${args.learnerBlock}`
+    : `Explain what happened: ${args.topic}${args.learnerBlock}`;
+  const attempts = [
+    { system: newsLessonSystem(args.research, args.priorBlock), temperature: 0.4 },
+    { system: newsLessonRetrySystem(args.research), temperature: 0.25 },
+  ];
+  for (const attempt of attempts) {
+    const draft = (await completeJson({ ...attempt, user }).catch((error: unknown) => {
+      console.warn("[voice-tutor/brain] news draft failed", error);
+      return {};
+    })) as NewsLessonDraft;
+    if (newsDraftIsUsable(draft)) {
+      return planFromNewsDraft({ ...draft, topic: draft.topic || args.topic });
+    }
+  }
+  return null;
+}
+
+/**
+ * Build a full whiteboard lesson from an attached document.
+ * Never speaks the file name — topic comes from the document content.
+ */
+async function planLessonFromAttachment(
+  attachment: NonNullable<ReturnType<typeof getAttachment>>,
+  question: string,
+  opts?: { diagrams?: boolean; style?: VoiceTutorStyle },
+): Promise<TurnResponse | null> {
+  const style = opts?.style === "news" ? "news" : "default";
+  const focus =
+    question.trim() &&
+    !/^(teach|explain|walk\s+me\s+through|go\s+over|cover)\b.*\b(this|the)\s+(document|file|pdf|doc|attachment)\b/i.test(
+      question.trim(),
+    )
+      ? question.trim()
+      : "Teach the main ideas from this document";
+  const context = formatAttachmentContext(attachment, focus);
+  const diagramPromise =
+    opts?.diagrams === false
+      ? Promise.resolve(null)
+      : draftBoardDiagram(
+          attachment.outline.split("\n").find((l) => l.trim())?.replace(/^- /, "") ||
+            "document lesson",
+          context.slice(0, 2_500),
+        );
+
+  try {
+    const draftRaw = await completeJson({
+      temperature: 0.35,
+      system: `You are SeeThrough Voice Tutor. Build a whiteboard lesson from ONE attached document.
+${context}
+
+Return ONLY JSON:
+{
+  "topic": "short topic label from the document content (never a filename or extension)",
+  "objective": "one sentence",
+  "definition": "2-3 short spoken sentences: what the focused idea IS, grounded in the passages",
+  "keyConcepts": ["one short teaching sentence", "one short teaching sentence", "one short teaching sentence"],
+  "example": "3-5 short sentences: one concrete case or section from the document, with real details",
+  "highlight": "exact 5-14 word phrase copied from definition",
+  "rememberTip": "short way to remember",
+  "examCue": "one exam-style question",
+  "checkAsk": "spoken check on the definition + one detail from the example",
+  "checkHint": "short hint",
+  "checkSuccess": "short praise",
+  "diagramKind": "auto|tldraw_sketch|none",
+  "inDocument": boolean
+}
+Rules:
+- Use ONLY the document passages. If the focus is not in the document, set inDocument=false and still teach the closest supported idea briefly.
+- topic must be a human subject label (e.g. "Photosynthesis"), NEVER a file name, .pdf, .docx, or "attached document".
+- Never say or imply a filename in definition/example/checkAsk.
+- Never mention chunks, retrieval, RAG, or that you searched.
+- keyConcepts MUST be 3 teaching sentences.
+- Prefer concrete names, numbers, and quotes from the passages.${
+        style === "news" ? " If this is news, lead with what happened." : ""
+      }`,
+      user: focus,
+    });
+    const draft = draftRaw as LessonDraft & { inDocument?: boolean };
+    const diagram = await diagramPromise;
+    if (!draftIsUsable(draft)) {
+      // Tighter retry when the first draft is thin.
+      const retryRaw = await completeJson({
+        temperature: 0.3,
+        system: `Return JSON only from the document passages below.
+{ "topic", "definition", "keyConcepts", "example", "highlight", "rememberTip", "checkAsk", "inDocument" }
+topic = short subject from the text (never a filename). definition = 2-3 sentences. keyConcepts = 3 teaching sentences. example = one concrete case from the doc.
+${context}`,
+        user: focus,
+      });
+      const retry = retryRaw as LessonDraft;
+      if (!draftIsUsable(retry)) {
+        return {
+          say: "I couldn't pull a clear lesson from that file yet. Ask about a section and I'll try again on the board.",
+          action: "speak",
+          showOnBoard: false,
+        };
+      }
+      const plan = normalizePlanTeachFirst(
+        planFromDraft({
+          ...retry,
+          topic: cleanTopicLabel(retry.topic || "this topic"),
+          diagram,
+          diagramKind: opts?.diagrams === false ? "none" : "auto",
+        }),
+      );
+      return {
+        say: lockSayForPlan(plan),
+        action: "propose_topic",
+        topic: plan.topic,
+        label: plan.label,
+        plan,
+        showOnBoard: false,
+      };
+    }
+
+    const topic = cleanTopicLabel(draft.topic || "this topic");
+    // Strip accidental filename-looking topics.
+    const safeTopic =
+      /\.(pdf|docx?|png|jpe?g|webp)$/i.test(topic) || /^attached\b/i.test(topic)
+        ? cleanTopicLabel(
+            attachment.outline
+              .split("\n")
+              .map((l) => l.replace(/^- /, "").trim())
+              .find((l) => l.length > 3 && !/\.(pdf|docx?)$/i.test(l)) || "this topic",
+          )
+        : topic;
+
+    const plan = normalizePlanTeachFirst(
+      planFromDraft({
+        ...draft,
+        topic: safeTopic,
+        diagram,
+        diagramKind:
+          opts?.diagrams === false
+            ? "none"
+            : draft.diagramKind === "none"
+              ? "auto"
+              : draft.diagramKind,
+      }),
+    );
+    return {
+      say: lockSayForPlan(plan),
+      action: "propose_topic",
+      topic: plan.topic,
+      label: plan.label,
+      plan,
+      showOnBoard: false,
+    };
+  } catch (error) {
+    console.warn("[voice-tutor/brain] attachment lesson failed", error);
+    return {
+      say: "I couldn't build the board lesson from that file just now. Try asking about a section again.",
+      action: "speak",
+      showOnBoard: false,
+    };
+  }
+}
+
 export async function runVoiceTurn(input: {
   mode: "greet" | "chat" | "plan";
   userText?: string;
@@ -1098,16 +1281,10 @@ export async function runVoiceTurn(input: {
   diagrams?: boolean;
   /** News mode pulls live reporting + board quotes/photos. */
   style?: VoiceTutorStyle;
-  /** Smart Tutor session id — scopes GraphRAG session nodes. */
-  sessionId?: string;
-  /** Signed-in user id for GraphRAG (optional; curriculum still retrieves). */
-  userId?: string | null;
+  /** Active uploaded document — retrieve chunks for this turn. */
+  attachmentId?: string;
 }): Promise<TurnResponse> {
   const style: VoiceTutorStyle = input.style === "news" ? "news" : "default";
-  const graphScope = {
-    userId: input.userId ?? null,
-    sessionId: input.sessionId ?? null,
-  };
   if (input.mode === "greet") {
     return {
       say:
@@ -1138,6 +1315,61 @@ export async function runVoiceTurn(input: {
     };
   }
 
+  // Uploaded PDF / DOCX / image: once the student gives directions, plan a
+  // whiteboard lesson from retrieved passages. Wait for their ask — do not
+  // auto-start on upload. Skip while clarifying focus or mid-lesson asides.
+  const attachmentId = input.attachmentId?.trim();
+  if (
+    attachmentId &&
+    (input.mode === "chat" || input.mode === "plan") &&
+    !input.awaitingFocus &&
+    !input.teaching &&
+    !input.clarifyAside &&
+    !input.partialAside &&
+    !input.deferredClose
+  ) {
+    const attachment = getAttachment(attachmentId);
+    if (attachment) {
+      // Broad "this document" asks → offer outline-based focuses first (usual intake).
+      const broadDocAsk =
+        input.mode === "chat" &&
+        /^(teach|explain|walk\s+me\s+through|go\s+over|cover|summarize|summary|overview|big\s+picture|main\s+ideas?|this|the\s+(document|file|pdf|doc|attachment))\b/i.test(
+          userText,
+        ) &&
+        userText.split(/\s+/).length <= 10;
+      if (broadDocAsk) {
+        const fromOutline = attachment.outline
+          .split("\n")
+          .map((l) => l.replace(/^[-*•]\s*/, "").trim())
+          .filter((l) => l.length >= 3 && l.length <= 72 && !/\.(pdf|docx?)$/i.test(l))
+          .slice(0, 4);
+        const focusOptions =
+          fromOutline.length >= 2
+            ? fromOutline
+            : [
+                "the big picture",
+                "the key definitions",
+                "one worked example",
+                "what to remember for a test",
+              ];
+        const parent = "this document";
+        return {
+          say: casualFocusSay(parent, focusOptions),
+          action: "clarify_focus",
+          topic: parent,
+          parentTopic: parent,
+          focusOptions,
+          showOnBoard: false,
+        };
+      }
+      const docTurn = await planLessonFromAttachment(attachment, userText, {
+        diagrams: input.diagrams,
+        style,
+      });
+      if (docTurn) return docTurn;
+    }
+  }
+
   // Mid-lesson clarify / partial, or end-of-lesson deferred scaffold.
   if (
     (input.clarifyAside || input.partialAside || input.deferredClose) &&
@@ -1155,11 +1387,6 @@ export async function runVoiceTurn(input: {
       .filter(Boolean)
       .join("\n");
 
-    const graphBlock = await buildGraphRagPromptBlock({
-      query: `${topic} ${userText}`.trim(),
-      ...graphScope,
-    });
-
     // End-of-lesson parked doubts → 25% / 25% / full scaffold for the client to drip.
     if (deferred) {
       try {
@@ -1169,8 +1396,6 @@ export async function runVoiceTurn(input: {
 The student parked a doubt mid-lesson. Build an INCREMENTAL spoken scaffold.
 Student speech may be messy — never echo their raw words.
 ${ctxBlock ? `Lesson context:\n${ctxBlock}` : ""}
-${graphBlock}
-Ground the answer in the knowledge-graph evidence when present; if thin, say you are unsure instead of inventing.
 Return ONLY JSON:
 {
   "piece1": "≈25% — ONE short new lever only (1-2 sentences). Do not fully solve.",
@@ -1240,8 +1465,6 @@ Rules:
 Active topic: "${topic}".
 Student spoke by voice — may be messy. Never echo their raw words.
 ${ctxBlock ? `Lesson context:\n${ctxBlock}` : ""}
-${graphBlock}
-Prefer knowledge-graph evidence over unsupported memory; if missing, stay cautious.
 Return ONLY JSON:
 {
   "say": "${partial ? "2 short spoken sentences that PARTIALLY answer their doubt NOW using the lesson context — not a full lecture, not 'look at the marked line' alone" : "2-4 short spoken sentences that clear up THEIR confusion (application-first)"}",
@@ -1443,63 +1666,32 @@ ${
       const physicsBlock = looksLikePhysicsAsk(clean)
         ? `\n${formatPhysicsVoiceContextBlock(buildPhysicsTutorContext(clean))}\n`
         : "";
-      const graphBlock = await buildGraphRagPromptBlock({
-        query: clean,
-        ...graphScope,
-      });
       // Research before explaining — never guess what an unfamiliar name means.
       const found = await researchTopic(clean, style);
       const research = researchPromptBlock(clean, found.notes, style);
       const withSources = (plan: VoiceLessonPlan): VoiceLessonPlan =>
         found.sources.length ? { ...plan, sources: found.sources } : plan;
 
+      if (style === "news") {
+        const newsPlan = await draftNewsPlan({
+          topic: clean,
+          learnerBlock,
+          research,
+          priorBlock,
+          followUpTopic: followUpOf?.topic ?? null,
+        });
+        return withSources(newsPlan ?? normalizePlanTeachFirst(openTopicFallbackPlan(clean)));
+      }
+
       // Board diagram is its own small call (parallel) — far more reliable than
-      // bolting it onto the lesson JSON. News lessons prefer sourced photos.
+      // bolting it onto the lesson JSON.
       const diagramPromise =
-        input.diagrams === false || style === "news"
+        input.diagrams === false
           ? Promise.resolve(null)
           : draftBoardDiagram(clean, research);
 
-      const newsDraftSystem =
-        style === "news"
-          ? `You explain TODAY's news from the research block only (not a textbook tutor, not multi-year market history).
-Teach in this exact order: what happened → key facts/causes → why it matters.
-Return ONLY JSON (no tool calls, no markdown):
-{
-  "topic": string,
-  "objective": one sentence,
-  "definition": "2-3 short sentences: who/what/when/where for the CURRENT session/day. Plain words. Use ONLY figures present in the research. NOT 'here's what X is about'.",
-  "keyConcepts": ["one short sentence", "one short sentence", "one short sentence"],
-  "example": "3-5 short sentences: why it happened and why it matters, with attributed reporting language (e.g. 'Reuters reports…', 'according to AP…'). Include one short attributed quote or paraphrase when the research has it. Do not invent quotes or numbers.",
-  "highlight": "exact 5-14 word phrase copied from definition",
-  "rememberTip": "short way to remember the core development",
-  "examCue": "one question checking they understood what happened and why",
-  "annotations": [
-    {
-      "targetPhrase": "exact contiguous substring copied from definition (3-12 words)",
-      "style": "circle|underline|both",
-      "sideNote": "one short cause/impact line",
-      "recallQuestion": "application question about the event",
-      "examCue": "optional formal phrasing"
-    }
-  ],
-  "checkAsk": "spoken check: ask what happened and one reason why, in their words",
-  "checkHint": "short hint pointing at the definition",
-  "checkSuccess": "short praise",
-  "diagramKind": "none"
-}
-keyConcepts MUST be 3 concrete reported facts/causes — never vague shells like "market reaction".
-HARD accuracy rules:
-- Every index level, percent, yield, or price MUST appear verbatim in the research. If missing, omit the number and say reporting did not include it.
-- Do NOT invent quotes, tickers, causes, or recycle an old market day from memory.
-- Do NOT narrate multi-decade charts or "since 1971" history when the ask is about today.
-- If research is thin or missing, say live reporting was limited — stay cautious.
-Never say "here's what X is about", "let's unpack", or "the marked line".
-highlight and every targetPhrase MUST be copied verbatim from definition.
-annotations: 1-2 apply-units max.
-Always set diagramKind to "none" for news.
-${physicsBlock}${graphBlock}${research}${annotationFewShotBlock()}${priorBlock}`
-          : `You are a clear, accurate tutor for ANY subject (history, science, math, literature, etc.).
+      const draftSystem =
+        `You are a clear, accurate tutor for ANY subject (history, science, math, literature, etc.).
 Teach in this exact order: definition → key concepts → one example.
 Return ONLY JSON (no tool calls, no markdown):
 {
@@ -1538,19 +1730,17 @@ diagramKind routing (gutter figure — never overlaps the passage):
 - none: circles + text are enough (most history / pure verbal topics).
 - auto: let the server choose (preferred default).
 Never invent a physics field diagram for non-physics subjects.
-Prefer knowledge-graph / curriculum evidence when present; if evidence is thin, say uncertainty instead of inventing facts.
-${physicsBlock}${graphBlock}${research}${annotationFewShotBlock()}${priorBlock}`;
+Prefer curriculum evidence when present; if evidence is thin, say uncertainty instead of inventing facts.
+${physicsBlock}${research}${annotationFewShotBlock()}${priorBlock}`;
 
       // Simple draft first — much more reliable than a huge beats schema on Groq.
       // A malformed draft falls through to the tighter retry (not the offline stub).
       const draftRaw = await completeJson({
         temperature: 0.45,
-        system: newsDraftSystem,
+        system: draftSystem,
         user: followUpOf
           ? `My follow-up question about ${followUpOf.topic}: ${topic}${learnerBlock}`
-          : style === "news"
-            ? `Explain what happened: ${clean}${learnerBlock}`
-            : `Teach me about: ${clean}${learnerBlock}`,
+          : `Teach me about: ${clean}${learnerBlock}`,
       }).catch((error: unknown) => {
         console.warn("[voice-tutor/brain] draft failed, retrying", error);
         return {};
@@ -1559,9 +1749,8 @@ ${physicsBlock}${graphBlock}${research}${annotationFewShotBlock()}${priorBlock}`
       const diagram = await diagramPromise;
       // The student's Diagram toggle outranks the model's "none" (it picks
       // none for most verbal topics, which left the board diagram-less).
-      // News lessons stay photo/quote-first — no invented diagrams.
       const diagramKind = (kind: LessonDraft["diagramKind"]) =>
-        input.diagrams === false || style === "news"
+        input.diagrams === false
           ? "none"
           : kind === "none"
             ? "auto"
@@ -1583,15 +1772,9 @@ ${physicsBlock}${graphBlock}${research}${annotationFewShotBlock()}${priorBlock}`
       // Retry once with an even tighter prompt.
       const retryRaw = await completeJson({
         temperature: 0.3,
-        system:
-          style === "news"
-            ? `Return JSON only: { "topic", "definition", "keyConcepts", "example", "highlight", "rememberTip", "checkAsk" }.
-definition = 2-3 sentences of what happened (who/what/when/where). keyConcepts = 3 reported facts/causes. example = why it happened and why it matters, with outlet attribution, 3-5 sentences. Never invent quotes or numbers. Never use "here's what X is about".
-${graphBlock}${research}`
-            : `Return JSON only: { "topic", "definition", "keyConcepts", "example", "highlight", "rememberTip", "checkAsk" }.
+        system: `Return JSON only: { "topic", "definition", "keyConcepts", "example", "highlight", "rememberTip", "checkAsk" }.
 definition = 2-3 sentences of what it IS. keyConcepts = 3 short teaching sentences. example = one concrete case, 3-5 sentences. For World War II include years, sides, and why it mattered. Never use "here's what X is about".
-Prefer knowledge-graph evidence when present; if thin, stay cautious.
-${physicsBlock}${graphBlock}${research}`,
+${physicsBlock}${research}`,
         user: `${clean}${learnerBlock}`,
       });
       const retry = retryRaw as LessonDraft;

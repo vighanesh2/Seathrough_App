@@ -1,3 +1,4 @@
+import type { AttachmentMeta } from "@/lib/voice-tutor/attach";
 import type { VoiceTutorStyle } from "@/lib/voice-tutor/lessonStyle";
 import type { ChatMessage, TurnResponse, VoiceLessonPlan } from "@/lib/voice-tutor/sessionTypes";
 import { keytermQuery } from "@/lib/voice-tutor/sttParams";
@@ -37,21 +38,13 @@ export async function requestVoiceTurn(input: {
   priorLesson?: { topic: string; summary: string };
   /** News mode pulls live reporting onto the board. */
   style?: VoiceTutorStyle;
-  /** Smart Tutor session id for GraphRAG scoping. */
-  sessionId?: string;
-  /** Bearer token so the server can attribute GraphRAG writes to the user. */
-  accessToken?: string | null;
+  /** Uploaded document to answer from. */
+  attachmentId?: string;
   signal?: AbortSignal;
 }): Promise<TurnResponse> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  if (input.accessToken) {
-    headers.Authorization = `Bearer ${input.accessToken}`;
-  }
   const res = await fetch("/api/voice-tutor/turn", {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       mode: input.mode,
       userText: input.userText,
@@ -71,7 +64,7 @@ export async function requestVoiceTurn(input: {
       lessonContext: input.lessonContext,
       priorLesson: input.priorLesson,
       style: input.style,
-      sessionId: input.sessionId,
+      attachmentId: input.attachmentId,
     }),
     signal: input.signal,
   });
@@ -214,4 +207,51 @@ export async function requestLessonImages(
   });
   const body = (await res.json().catch(() => ({}))) as { figures?: BeatFigure[] };
   return res.ok && Array.isArray(body.figures) ? body.figures : [];
+}
+
+/** Upload a PDF / DOCX / image; server extracts and chunks once. */
+export async function requestVoiceTutorAttach(
+  file: File,
+  signal?: AbortSignal,
+): Promise<AttachmentMeta> {
+  const body = new FormData();
+  body.set("file", file);
+  const res = await fetch("/api/voice-tutor/attach", {
+    method: "POST",
+    body,
+    signal,
+  });
+  let json: AttachmentMeta & { error?: string } = {
+    attachmentId: "",
+    name: file.name,
+    kind: "pdf",
+    outline: "",
+    chunkCount: 0,
+    pageCount: null,
+    charCount: 0,
+    small: true,
+  };
+  try {
+    json = (await res.json()) as AttachmentMeta & { error?: string };
+  } catch {
+    throw new Error("Couldn't read that file.");
+  }
+  if (!res.ok || !json.attachmentId) {
+    throw new Error(json.error || "Couldn't read that file.");
+  }
+  return json;
+}
+
+export async function clearVoiceTutorAttach(
+  attachmentId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const id = attachmentId.trim();
+  if (!id) return;
+  await fetch("/api/voice-tutor/attach", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ attachmentId: id }),
+    signal,
+  }).catch(() => undefined);
 }

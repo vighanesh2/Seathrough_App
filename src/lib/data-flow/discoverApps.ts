@@ -311,5 +311,9 @@ export function fetchPriorityScore(path: string, roots: string[]): number {
   if (/(login|auth|search|form|nav|dashboard|checkout|profile|handler|router)/i.test(path)) {
     s += 2;
   }
+  if (/\.(sql|prisma)$/i.test(path)) s += 36;
+  if (/(^|\/)(docs\/supabase|supabase\/migrations|prisma|migrations?)\//i.test(path)) {
+    s += 24;
+  }
   return s;
 }

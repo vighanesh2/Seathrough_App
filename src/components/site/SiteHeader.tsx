@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Menu } from "lucide-react";
+import { ChevronDown, LoaderCircle, Menu } from "lucide-react";
 import { listModesByGroup } from "@/modes/registry";
+import { usePendingNav } from "@/lib/navigation/pendingNav";
 import { AccountMenu } from "@/components/lms/AccountMenu";
 import { BrandMark } from "@/components/lms/BrandMark";
 import { MODE_UI } from "@/components/lms/modeUi";
@@ -34,7 +35,7 @@ type SiteHeaderProps = {
 };
 
 const NAV_LINK =
-  "text-[15px] font-medium tracking-[-0.01em] text-[#1a2b3c] transition-colors hover:text-[#1b6ca8]";
+  "cursor-pointer text-[15px] font-medium tracking-[-0.01em] text-[#1a2b3c] transition-colors hover:text-[#1b6ca8]";
 
 function FeatureRow({
   href,
@@ -87,10 +88,28 @@ type MarketingNavItem = {
   kind: "studio" | "anchor";
 };
 
-/** Links in the landing-page nav. Pricing (#pricing) stays off for now. */
-const MARKETING_NAV: MarketingNavItem[] = [
-  { label: "AI Tutor", href: "/smart-tutor", kind: "studio" },
-  { label: "System Design", href: "/system-design", kind: "studio" },
+/** Marketing nav menus — each group is a desktop dropdown / mobile section. */
+const MARKETING_NAV_GROUPS: {
+  id: string;
+  label: string;
+  items: MarketingNavItem[];
+}[] = [
+  {
+    id: "learners",
+    label: "Learners",
+    items: [
+      { label: "AI Tutor", href: "/smart-tutor", kind: "studio" },
+      { label: "Generate Quizzes", href: "/generate-quizzes", kind: "studio" },
+    ],
+  },
+  {
+    id: "software-visuals",
+    label: "Software Visuals",
+    items: [
+      { label: "System Design", href: "/system-design", kind: "studio" },
+      { label: "Vibe Know", href: "/vibe-know", kind: "studio" },
+    ],
+  },
 ];
 
 function goMarketingNav(
@@ -123,22 +142,29 @@ function pathUnder(pathname: string, href: string) {
 export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
   const { openStudio, openAuth, openGetStarted } = useStudioAccess();
   const [featuresOpen, setFeaturesOpen] = useState(false);
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const studios = listModesByGroup("studio");
   const more = listModesByGroup("more");
   const labs = listModesByGroup("lab");
   const marketing = variant === "marketing";
   const pathname = usePathname();
+  const pendingHref = usePendingNav()?.href ?? null;
+  /** "Try it out!" closes its popover on pick, so its trigger carries the spinner. */
+  const popoverNavPending = [...studios, ...more, ...labs].some(
+    (mode) => mode.href === pendingHref,
+  );
   const { theme } = useOptionalTheme();
   const dark = marketing && theme === "dark";
 
   function pick(href: string) {
     setFeaturesOpen(false);
+    setOpenGroupId(null);
     openStudio(href);
   }
 
   const marketingLinkClass = (active: boolean) =>
     cn(
-      "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[13px] font-medium outline-none transition-colors",
+      "inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[13px] font-medium outline-none transition-colors",
       dark
         ? cn(
             "hover:bg-white/8 hover:text-white focus-visible:text-white",
@@ -188,18 +214,97 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
           aria-label="Primary"
         >
           {marketing
-            ? MARKETING_NAV.map((item) => (
-                <button
-                  key={item.href}
-                  type="button"
-                  onClick={() => goMarketingNav(item, openStudio)}
-                  className={marketingLinkClass(
+            ? MARKETING_NAV_GROUPS.map((group) => {
+                const open = openGroupId === group.id;
+                const active = group.items.some(
+                  (item) =>
                     item.kind === "studio" && pathUnder(pathname, item.href),
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))
+                );
+                const pending = group.items.some(
+                  (item) => item.href === pendingHref,
+                );
+                return (
+                  <Popover
+                    key={group.id}
+                    open={open}
+                    onOpenChange={(next) =>
+                      setOpenGroupId(next ? group.id : null)
+                    }
+                  >
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className={cn(
+                          marketingLinkClass(active || open),
+                          "gap-1",
+                        )}
+                      >
+                        {group.label}
+                        {pending ? (
+                          <LoaderCircle
+                            className="size-3.5 animate-spin"
+                            aria-label="Loading"
+                          />
+                        ) : (
+                          <ChevronDown
+                            className={cn(
+                              "size-3.5 opacity-70 transition duration-200",
+                              open && "rotate-180",
+                            )}
+                          />
+                        )}
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="center"
+                      sideOffset={12}
+                      collisionPadding={16}
+                      className={cn(
+                        "w-56 rounded-xl border p-1.5 shadow-[0_16px_40px_-16px_rgba(22,22,26,0.28)] ring-0",
+                        dark
+                          ? "border-[#2a2a2e] bg-[#16161a] text-[#f4f4f5]"
+                          : "border-[#ececee] bg-white text-[#16161a]",
+                      )}
+                    >
+                      <div className="flex flex-col">
+                        {group.items.map((item) => {
+                          const itemActive =
+                            item.kind === "studio" &&
+                            pathUnder(pathname, item.href);
+                          return (
+                            <button
+                              key={item.href}
+                              type="button"
+                              onClick={() => {
+                                setOpenGroupId(null);
+                                goMarketingNav(item, openStudio);
+                              }}
+                              className={cn(
+                                "flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition-colors",
+                                dark
+                                  ? itemActive
+                                    ? "bg-white/10 text-white"
+                                    : "text-white/80 hover:bg-white/8 hover:text-white"
+                                  : itemActive
+                                    ? "bg-[#f4f1ff] text-[#5b4fd4]"
+                                    : "text-[#16161a] hover:bg-[#fafafa]",
+                              )}
+                            >
+                              {item.label}
+                              {pendingHref === item.href ? (
+                                <LoaderCircle
+                                  className="size-3.5 animate-spin"
+                                  aria-label="Loading"
+                                />
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                );
+              })
             : null}
           {!marketing ? (
           <Popover open={featuresOpen} onOpenChange={setFeaturesOpen}>
@@ -213,12 +318,16 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                 )}
               >
                 Try it out!
-                <ChevronDown
-                  className={cn(
-                    "size-3.5 text-[#6a7d90] transition duration-200",
-                    featuresOpen && "rotate-180",
-                  )}
-                />
+                {popoverNavPending ? (
+                  <LoaderCircle className="size-3.5 animate-spin" aria-label="Loading" />
+                ) : (
+                  <ChevronDown
+                    className={cn(
+                      "size-3.5 text-[#6a7d90] transition duration-200",
+                      featuresOpen && "rotate-180",
+                    )}
+                  />
+                )}
               </button>
             </PopoverTrigger>
             <PopoverContent
@@ -313,7 +422,11 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                 )}
                 aria-label="Open menu"
               >
-                <Menu className="size-5" />
+                {pendingHref !== null ? (
+                  <LoaderCircle className="size-5 animate-spin" aria-label="Loading" />
+                ) : (
+                  <Menu className="size-5" />
+                )}
               </Button>
             </SheetTrigger>
             <SheetContent
@@ -348,21 +461,33 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
               <nav className="flex flex-col p-2" aria-label="Mobile">
                 {marketing ? (
                   <>
-                    {MARKETING_NAV.map((item) => (
-                      <SheetClose asChild key={item.href}>
-                        <button
-                          type="button"
-                          onClick={() => goMarketingNav(item, openStudio)}
+                    {MARKETING_NAV_GROUPS.map((group) => (
+                      <div key={group.id}>
+                        <p
                           className={cn(
-                            "w-full rounded-lg px-3 py-2.5 text-left text-[15px]",
-                            dark
-                              ? "text-white/80 hover:bg-white/8 hover:text-white"
-                              : "text-[#3f3f46] hover:bg-[#fafafa] hover:text-[#16161a]",
+                            "px-3 pt-2 pb-1 text-[11px] font-medium tracking-[0.06em] uppercase",
+                            dark ? "text-white/40" : "text-[#a1a1aa]",
                           )}
                         >
-                          {item.label}
-                        </button>
-                      </SheetClose>
+                          {group.label}
+                        </p>
+                        {group.items.map((item) => (
+                          <SheetClose asChild key={item.href}>
+                            <button
+                              type="button"
+                              onClick={() => goMarketingNav(item, openStudio)}
+                              className={cn(
+                                "w-full cursor-pointer rounded-lg px-3 py-2.5 text-left text-[15px]",
+                                dark
+                                  ? "text-white/80 hover:bg-white/8 hover:text-white"
+                                  : "text-[#3f3f46] hover:bg-[#fafafa] hover:text-[#16161a]",
+                              )}
+                            >
+                              {item.label}
+                            </button>
+                          </SheetClose>
+                        ))}
+                      </div>
                     ))}
                     <div className="mt-2 flex items-center gap-2 px-1">
                       <ThemeToggle variant="marketing" />
@@ -398,7 +523,7 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                           type="button"
                           onClick={() => openAuth("login")}
                           className={cn(
-                            "rounded-lg border px-4 py-3 text-center text-[13px] font-medium",
+                            "cursor-pointer rounded-lg border px-4 py-3 text-center text-[13px] font-medium",
                             dark
                               ? "border-[#2a2a2e] text-white"
                               : "border-[#ececee] bg-white text-[#16161a]",
@@ -412,7 +537,7 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                           type="button"
                           onClick={openGetStarted}
                           className={cn(
-                            "rounded-lg px-4 py-3 text-center text-[13px] font-medium",
+                            "cursor-pointer rounded-lg px-4 py-3 text-center text-[13px] font-medium",
                             dark
                               ? "bg-white text-[#111]"
                               : "bg-[#16161a] text-white",
@@ -435,7 +560,7 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                           <button
                             type="button"
                             onClick={() => openStudio(mode.href)}
-                            className="flex items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[#f2f4f7]"
+                            className="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[#f2f4f7]"
                           >
                             <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#eef4f9] text-[#1b6ca8]">
                               <Icon className="size-4" />
@@ -470,7 +595,7 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                               <button
                                 type="button"
                                 onClick={() => openStudio(mode.href)}
-                                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[#f2f4f7]"
+                                className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[#f2f4f7]"
                               >
                                 <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#eef4f9] text-[#1b6ca8]">
                                   <Icon className="size-4" />
@@ -497,7 +622,7 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                               <button
                                 type="button"
                                 onClick={() => openStudio(mode.href)}
-                                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[#f2f4f7]"
+                                className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[#f2f4f7]"
                               >
                                 <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#eef4f9] text-[#1b6ca8]">
                                   <Icon className="size-4" />
@@ -539,7 +664,7 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                 type="button"
                 onClick={openGetStarted}
                 className={cn(
-                  "hidden h-9 items-center rounded-lg px-3 text-[13px] font-medium outline-none transition sm:inline-flex",
+                  "hidden h-9 cursor-pointer items-center rounded-lg px-3 text-[13px] font-medium outline-none transition sm:inline-flex",
                   dark
                     ? "bg-white text-[#111] hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-white/40"
                     : "bg-[#16161a] text-white hover:bg-[#2a2a2e] focus-visible:ring-2 focus-visible:ring-[#5b4fd4]/40",

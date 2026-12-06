@@ -101,7 +101,10 @@ function sourcesPage(doc: jsPDF, sources: LessonSourceRef[] | undefined) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.setTextColor(22, 22, 26);
-    for (const row of doc.splitTextToSize(`${src.title} — ${src.publisher}`, width) as string[]) {
+    const published = src.publishedAt && Number.isFinite(Date.parse(src.publishedAt))
+      ? ` (${new Date(src.publishedAt).toISOString().slice(0, 16).replace("T", " ")} UTC)`
+      : "";
+    for (const row of doc.splitTextToSize(`${src.title} — ${src.publisher}${published}`, width) as string[]) {
       doc.text(row, PAGE_MARGIN, y);
       y += 13;
     }

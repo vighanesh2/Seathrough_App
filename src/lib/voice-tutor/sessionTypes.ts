@@ -118,6 +118,10 @@ export const LessonSourceRefSchema = z.object({
   url: z.string(),
   publisher: z.string(),
   excerpt: z.string().optional(),
+  /** ISO time the outlet published it (news lessons). */
+  publishedAt: z.string().optional(),
+  /** Hero photo from the publisher page (news lessons). */
+  imageUrl: z.string().url().optional(),
 });
 
 export type LessonSourceRef = z.infer<typeof LessonSourceRefSchema>;

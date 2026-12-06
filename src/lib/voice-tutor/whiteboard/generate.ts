@@ -31,9 +31,9 @@ Rules:
   (e.g. a callout to the "right" of the explanation it sums up). "near" must be an earlier id.
 - Never copy the spoken line verbatim; the board summarises what is said.`;
 
-const NEWS_SYSTEM = `You are explaining TODAY's news on a whiteboard while you talk.
-Write short reporter-style board notes: headline, what happened, why, and attributed quotes.
-Only use figures that appear in the credible sources block. Never invent levels or percents.
+const NEWS_SYSTEM = `You are explaining TODAY's news on a whiteboard while you talk, like a reporter walking a student through the story.
+Each beat is one section of the story (What happened, How we got here, The details, Why it matters, What to watch). Write short reporter-style board notes for it.
+Only use names, figures and dates that appear in the beats or the sources block. Never invent a level, number, quote or name.
 
 Return JSON: { "items": [ ... ] } where each item is
 { "id": string, "kind": "title"|"heading"|"note"|"explanation"|"formula"|"callout",
@@ -41,17 +41,21 @@ Return JSON: { "items": [ ... ] } where each item is
   "place"?: { "near"?: string, "side"?: "below"|"right" } }
 
 Rules:
-- Exactly one "title" first — a short news headline for the CURRENT story.
-- Every beat gets 1–4 items. beatId must be one of the given beat ids.
-- ids are short and unique ("t1", "h2", "n3"...).
-- note: under 12 words, start with "• " — timeline / who / what bullets for today.
-- explanation: 1–2 plain sentences on what happened or why it matters (under 34 words).
-- callout: attributed quote or paraphrase under 22 words, e.g. 'Reuters: "…" ' or 'AP reports …'.
-  Include 1–2 callouts when sources give usable lines. Never invent quotes or outlet names.
+- Exactly one "title" first: a short news headline for the CURRENT story.
+- A beat that has a Section gets one "heading" with that section's name, then 2-4 items. The final check beat gets ONE callout only ("Your turn: ..."), no heading.
+- The board must match the speech. Every teaching beat gets at least one "explanation" or two "note" items that capture what is SAID in that beat, including a beat that says something is unclear or unresolved ("• Not yet clear whether ..."). A callout is an extra, never the only item in a beat.
+- ids are short and unique ("t1", "h2", "n3"...). beatId must be one of the given beat ids.
+- Be specific. Prefer a name and role, a number, a date, an admission or an attributed quote over general words like "contentious" or "raised concerns".
+- note: under 12 words, starts with "• ". Each note is a different concrete fact.
+- explanation: 1-2 plain sentences under 40 words that carry the section's most important specifics.
+- callout: an attributed quote or paraphrase under 22 words, e.g. 'NPR: "..."' or 'NBC News reports ...'. Use 1-2 across the whole board, only when the sources give a usable line, and put it in the beat whose facts it supports. Never invent quotes or outlet names.
 - formula: only a figure that appears in the sources (e.g. "+2.1%"). Skip if unsure.
-- Do NOT write multi-year history or "1971–2021" style notes.
+- Never write a fact on the board that an earlier beat already put there. Each beat adds something new.
+- Do NOT write multi-year history or "1971-2021" style notes unless the beat itself says it.
 - Do NOT give coordinates. Use "place" only next to an earlier id.
-- Never copy the spoken line verbatim; the board summarises reporting.`;
+- Never copy the spoken line verbatim; the board summarises the reporting.
+- Leave visual room: keep notes short. Photos are added beside the title and sections automatically — do not write "see photo" or describe a picture that is not on the board.
+- Prefer concrete nouns a student can picture (who, where, the room, the decision) over abstract adjectives.`;
 
 function beatsBlock(plan: VoiceLessonPlan): string {
   return plan.beats
@@ -70,7 +74,7 @@ function sourcesBlock(plan: VoiceLessonPlan): string {
   if (!plan.sources?.length) return "";
   return `\nCredible sources (use for callout attribution; do not invent):\n${plan.sources
     .slice(0, 5)
-    .map((s) => `- ${s.publisher}: ${s.title} — ${s.excerpt}`)
+    .map((s) => `- ${s.publisher}: ${s.title}${s.excerpt ? ` — ${s.excerpt}` : ""}`)
     .join("\n")}`;
 }
 
@@ -105,9 +109,17 @@ function parseDrafts(raw: unknown, plan: VoiceLessonPlan): WhiteboardDraftItem[]
  */
 function withFigures(drafts: WhiteboardDraftItem[], figures: BeatFigure[]): WhiteboardDraftItem[] {
   const out = [...drafts];
+  const title = out.find((d) => d.kind === "title");
   figures.forEach((figure, i) => {
     const at = out.findIndex((d) => d.beatId === figure.beatId);
-    const anchor = at >= 0 ? out[at] : undefined;
+    // First photo sits beside the headline so the board opens with a visual.
+    // Later photos sit beside the first item of their own beat.
+    const anchor =
+      i === 0 && title
+        ? title
+        : at >= 0
+          ? out[at]
+          : undefined;
     const item: WhiteboardDraftItem = {
       id: `img${i + 1}`,
       kind: "image",
@@ -117,8 +129,16 @@ function withFigures(drafts: WhiteboardDraftItem[], figures: BeatFigure[]): Whit
       image: figure.image,
       place: anchor ? { near: anchor.id, side: "right" } : undefined,
     };
-    if (at >= 0) out.splice(at + 1, 0, item);
-    else out.push(item);
+    if (i === 0 && title) {
+      const titleAt = out.findIndex((d) => d.id === title.id);
+      out.splice(titleAt + 1, 0, item);
+    } else if (at >= 0) {
+      // After the first photo was inserted, later "at" indexes may have shifted.
+      const beatAt = out.findIndex((d) => d.beatId === figure.beatId && d.kind !== "image");
+      out.splice((beatAt >= 0 ? beatAt : at) + 1, 0, item);
+    } else {
+      out.push(item);
+    }
   });
   return out;
 }

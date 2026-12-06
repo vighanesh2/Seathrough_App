@@ -16,7 +16,8 @@ const SEARCH_TIMEOUT_MS = 8_000;
 const MAX_RESULTS = 5;
 const SEARCH_CANDIDATES = 12;
 
-const BLOCKED_DOMAINS = [
+/** Low-signal hosts never used as sources (also shared with the news pipeline). */
+export const BLOCKED_DOMAINS = [
   "reddit.com",
   "wikipedia.org",
   "wikimedia.org",
@@ -352,119 +353,3 @@ export function isNewsImageHost(hostname: string): boolean {
     (domain) => host === domain || host.endsWith(`.${domain}`),
   );
 }
-
-function newsSourceScore(url: URL): number {
-  const host = url.hostname.toLowerCase();
-  if (isNewsPreferredHost(host)) return 0;
-  if (host.endsWith(".gov") || /\.(?:ac|edu|gov)\.[a-z]{2}$/i.test(host)) {
-    return 1;
-  }
-  return 2;
-}
-
-function collectBriefingSources(value: unknown): LessonSource[] {
-  const response = value as TavilyResponse;
-  if (!Array.isArray(response?.results)) return [];
-  const seen = new Set<string>();
-  const sources: LessonSource[] = [];
-  for (const raw of response.results as TavilyResult[]) {
-    const url = safeUrl(raw?.url);
-    const title = cleanText(raw?.title, 240);
-    const excerpt = cleanText(raw?.content, 700);
-    if (!url || !title || !excerpt || seen.has(url.href)) continue;
-    if (
-      BLOCKED_DOMAINS.some((domain) => isDomainOrSubdomain(url.hostname, domain))
-    ) {
-      continue;
-    }
-    seen.add(url.href);
-    sources.push({
-      id: `S${sources.length + 1}`,
-      title,
-      url: url.href,
-      publisher: url.hostname.replace(/^www\./, ""),
-      excerpt,
-    });
-  }
-  return sources
-    .sort((a, b) => {
-      const aUrl = safeUrl(a.url);
-      const bUrl = safeUrl(b.url);
-      return (
-        newsSourceScore(aUrl ?? new URL("https://example.com")) -
-        newsSourceScore(bUrl ?? new URL("https://example.com"))
-      );
-    })
-    .slice(0, MAX_RESULTS)
-    .map((source, index) => ({ ...source, id: `S${index + 1}` }));
-}
-
-/**
- * Current-events briefing for News mode. Prefers wire services and major
- * outlets via Tavily's news topic; falls back to an open news search when the
- * preferred-domain pass returns nothing.
- */
-export async function searchNewsBriefing(
-  query: string,
-  signal?: AbortSignal,
-  timeoutMs = 8_000,
-): Promise<TopicBriefing> {
-  const apiKey = getTavilyConfig().apiKey;
-  const trimmed = query.trim().slice(0, 320);
-  if (!apiKey || !trimmed) return { answer: "", sources: [] };
-
-  const today = new Date().toISOString().slice(0, 10);
-  // Force recency in the query — bare "nasdaq" otherwise ranks archival explainers.
-  const datedQuery = `${trimmed} today ${today} latest`.slice(0, 400);
-
-  const timeout = AbortSignal.timeout(timeoutMs);
-  const combinedSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-
-  async function run(includeDomains: boolean): Promise<TopicBriefing> {
-    const response = await fetch("https://api.tavily.com/search", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        query: datedQuery,
-        topic: "news",
-        search_depth: "advanced",
-        max_results: 8,
-        include_answer: "advanced",
-        include_raw_content: false,
-        include_images: false,
-        exclude_domains: [
-          ...BLOCKED_DOMAINS,
-          "wikipedia.org",
-          "wikimedia.org",
-        ],
-        ...(includeDomains
-          ? { include_domains: [...NEWS_PREFERRED_DOMAINS] }
-          : {}),
-      }),
-      signal: combinedSignal,
-    });
-    if (!response.ok) {
-      throw new Error(`Tavily news search failed with status ${response.status}`);
-    }
-    const json = (await response.json()) as TavilyResponse & { answer?: unknown };
-    return {
-      answer: cleanText(json.answer, 1_400),
-      sources: collectBriefingSources(json),
-    };
-  }
-
-  try {
-    const preferred = await run(true);
-    if (preferred.answer || preferred.sources.length) return preferred;
-  } catch (error) {
-    console.warn(
-      "[tavily] preferred news search failed",
-      error instanceof Error ? error.message : "search failed",
-    );
-  }
-  return run(false);
-}
-

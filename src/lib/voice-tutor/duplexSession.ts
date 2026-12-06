@@ -554,6 +554,11 @@ export class VoiceDuplexSession {
           : Promise.resolve();
 
       const speakPromise = streamSpeakTutorLine(clipped, ac.signal);
+      // The barge listener can take a while to start. If the session is aborted
+      // or destroyed in that gap (unmount, Strict Mode remount, pause), speakPromise
+      // rejects before anyone awaits it and surfaces as an unhandled AbortError.
+      // Attach a handler now; the awaits below still rethrow into the catch.
+      speakPromise.catch(() => undefined);
       await bargePromise;
       await speakPromise;
       return !ac.signal.aborted;

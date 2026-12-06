@@ -1,7 +1,9 @@
+import { searchTopicBriefing } from "@/lib/providers/tavily";
 import {
-  searchNewsBriefing,
-  searchTopicBriefing,
-} from "@/lib/providers/tavily";
+  formatNewsNotes,
+  gatherNews,
+  newsEvidenceSources,
+} from "@/lib/news/pipeline";
 import { newsTodayIso } from "@/lib/voice-tutor/images/newsFreshness";
 import type { VoiceTutorStyle } from "@/lib/voice-tutor/lessonStyle";
 import type { LessonSourceRef } from "@/lib/voice-tutor/sessionTypes";
@@ -37,17 +39,29 @@ function cacheKey(topic: string, style: VoiceTutorStyle): string {
   return `${style}${day}:${normalizeTopic(topic)}`;
 }
 
+/**
+ * News mode runs the news workflow (intent → live Google News search → rank →
+ * cross-verify → read the publishers' own article text). Everything else uses
+ * the general web briefing.
+ */
+async function fetchNewsBriefing(topic: string): Promise<TopicResearch> {
+  const evidence = await gatherNews(topic);
+  if (!evidence.articles.length) return EMPTY;
+  return {
+    notes: formatNewsNotes(evidence),
+    sources: newsEvidenceSources(evidence),
+  };
+}
+
 async function fetchBriefing(
   topic: string,
   style: VoiceTutorStyle,
 ): Promise<TopicResearch> {
   try {
-    const { answer, sources } =
-      style === "news"
-        ? await searchNewsBriefing(topic)
-        : await searchTopicBriefing(topic);
+    if (style === "news") return await fetchNewsBriefing(topic);
+    const { answer, sources } = await searchTopicBriefing(topic);
     if (!answer && !sources.length) return EMPTY;
-    const used = sources.slice(0, style === "news" ? 5 : 4);
+    const used = sources.slice(0, 4);
     const lines = used.map((s) => `- ${s.title} (${s.publisher}): ${s.excerpt}`);
     return {
       notes: [answer ? `Summary: ${answer}` : "", ...lines]
@@ -113,16 +127,18 @@ News rules without live sources:
   }
   if (style === "news") {
     return `
-NEWS RESEARCH on "${topic}" (fetched ${today} — this is the source of truth for TODAY):
+NEWS RESEARCH on "${topic}" (retrieved ${today} from live feeds — this is the source of truth for TODAY):
 ${notes}
 News rules:
-- Today is ${today}. Teach the CURRENT reported story from these notes only.
-- Every number (index level, %, yield, price) MUST appear in the research above. If a figure is missing, say it was not in the latest reporting — never invent or reuse an old level from memory.
-- Prefer wire services and named outlets (Reuters, AP, BBC, etc.) when attributing.
-- Put short attributed quotes or paraphrases on the board ("Reuters: …"); never invent quotes.
-- Prefer these facts over your memory when they conflict. Say "reported" for unconfirmed details.
-- Do NOT teach a generic multi-year market history when the ask is about today / this session.
-- Never mention "research", "search results", or sources by saying you searched — just teach from them.
+- Today is ${today}. Teach the CURRENT reported story from the notes above only.
+- Say how fresh it is: use the times given ("as of about 2 hours ago"). If the newest report is old for what was asked, say the latest reporting is from then — do not present it as live.
+- Match your confidence to the label on each story: CONFIRMED (several outlets) can be stated plainly; CORROBORATED (two outlets) as "reported by A and B"; SINGLE SOURCE as "X reports…" and note it is not yet confirmed elsewhere. Never upgrade a single-source claim.
+- If a Note says outlets give different figures, say "about" and give the range; never pick one number.
+- Every number (index level, %, price, count) MUST appear in the notes. If a figure is missing, say it was not in the latest reporting — never invent or reuse a number from memory.
+- Lines starting "Text:" are the opening of the outlet's own article. Teach from them: names and roles, numbers, dates, the order of events, what was admitted or decided. A story with no "Text:" line is headline-only, so say only what its headline supports and do not add detail.
+- Attribute by outlet name ("Reuters reports…"). Put short attributed paraphrases on the board; never invent quotes.
+- Prefer these facts over your memory when they conflict. Do NOT teach a generic multi-year history when the ask is about today / this session.
+- Never mention "research", "search results", feeds, APIs or that you searched — just teach from them.
 `;
   }
   return `

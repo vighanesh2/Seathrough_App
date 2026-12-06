@@ -18,7 +18,7 @@ export type RepoSourceFile = {
 };
 
 const SOURCE_EXT =
-  /\.(tsx?|jsx?|mjs|cjs|vue|svelte|html?|css|scss|sass|less|py|php|rb|go|java|kt|swift)$/i;
+  /\.(tsx?|jsx?|mjs|cjs|vue|svelte|html?|css|scss|sass|less|py|php|rb|go|java|kt|swift|sql|prisma)$/i;
 
 const IGNORE_DIR =
   /(^|\/)(node_modules|\.git|\.next|dist|build|out|coverage|\.turbo|\.vercel|vendor|__pycache__|\.cache|pods|deriveddata|storybook-static)(\/|$)/i;

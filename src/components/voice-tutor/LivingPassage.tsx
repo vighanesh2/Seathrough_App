@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { ExternalLink, PenLine } from "lucide-react";
 import { TeachingCursor } from "@/components/voice-tutor/TeachingCursor";
+import { ageLabel } from "@/lib/news/text";
 import { normalizeBoardAnnotations } from "@/lib/voice-tutor/boardAnnotations";
 import {
   citeSentence,
@@ -147,6 +148,18 @@ function prefersReducedMotion(): boolean {
  * Sentence-complete typewriter → highlighter → teaching cursor.
  * Remember notes sit under the passage so they never cover the text.
  */
+/** "3h ago" for a news source. The clock is read once, when the card opens. */
+function PublishedAgo({ iso }: { iso: string }) {
+  const [openedAt] = useState(() => Date.now());
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return (
+    <time dateTime={iso} title={new Date(ms).toLocaleString()}>
+      {ageLabel(Math.max(0, (openedAt - ms) / 3_600_000))}
+    </time>
+  );
+}
+
 export function LivingPassage({
   text,
   annotations: annotationsProp,
@@ -545,6 +558,12 @@ export function LivingPassage({
                     </span>
                     <span className="mt-0.5 block truncate text-[12px] text-[#71717a]">
                       {src.publisher}
+                      {src.publishedAt ? (
+                        <>
+                          {" · "}
+                          <PublishedAgo iso={src.publishedAt} />
+                        </>
+                      ) : null}
                     </span>
                   </span>
                   <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-[#71717a] group-hover:text-[#5b4fd4]" aria-hidden />

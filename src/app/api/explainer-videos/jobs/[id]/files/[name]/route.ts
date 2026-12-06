@@ -6,8 +6,10 @@ import { jobFile } from "@/lib/explainer-video/worker";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+type RouteContext = { params: Promise<{ id: string; name: string }> };
+
 /** A job's snapshot or finished video. Supports Range so the player can seek. */
-export async function GET(request: Request, ctx: RouteContext<"/api/explainer-videos/jobs/[id]/files/[name]">) {
+export async function GET(request: Request, ctx: RouteContext) {
   const { id, name } = await ctx.params;
   const found = await jobFile(id, name);
   if (!found) return new Response("Not found", { status: 404 });

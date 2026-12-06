@@ -33,8 +33,8 @@ const STYLE: Record<WhiteboardKind, KindStyle> = {
 };
 
 /** Largest picture frame on the board. */
-const IMAGE_MAX_W = 560;
-const IMAGE_MAX_H = 440;
+const IMAGE_MAX_W = 640;
+const IMAGE_MAX_H = 480;
 /** Caption sits this far below the frame; one small credit line under it. */
 export const IMAGE_CAPTION_GAP = 12;
 export const IMAGE_CREDIT_H = 30;
@@ -157,7 +157,8 @@ export function layoutWhiteboard(input: {
     .map((d, i) => ({ d, i, beat: beatIndexOf.get(d.beatId) ?? input.beatOrder.length }))
     .sort((a, b) => a.beat - b.beat || a.i - b.i);
 
-  for (const { d, beat } of ordered) {
+  for (let oi = 0; oi < ordered.length; oi += 1) {
+    const { d, beat } = ordered[oi]!;
     let id = d.id.trim();
     while (seenIds.has(id)) id = `${id}_`;
     seenIds.add(id);
@@ -168,6 +169,16 @@ export function layoutWhiteboard(input: {
     let w: number;
     let h: number;
     let frame: { w: number; h: number } | undefined;
+    // Leave a column for a photo that asks to sit to the right of this title/heading.
+    const beside = ordered[oi + 1]?.d;
+    const reserveForPhoto =
+      (d.kind === "title" || d.kind === "heading") &&
+      beside?.kind === "image" &&
+      beside.place?.side === "right" &&
+      (!beside.place.near || beside.place.near === d.id || beside.place.near === id);
+    const textMax = reserveForPhoto
+      ? Math.min(style.maxWidth, WHITEBOARD_WIDTH - WHITEBOARD_MARGIN * 2 - IMAGE_MAX_W - WHITEBOARD_GAP * 3)
+      : style.maxWidth;
     if (d.kind === "image" && d.image) {
       // Fit the picture's aspect ratio inside the max frame.
       const k = Math.min(IMAGE_MAX_W / d.image.width, IMAGE_MAX_H / d.image.height);
@@ -176,7 +187,7 @@ export function layoutWhiteboard(input: {
       lines = wrapText(d.text, style.fontSize, w);
       h = frame.h + IMAGE_CAPTION_GAP + lineBox * lines.length + IMAGE_CREDIT_H;
     } else {
-      const innerMax = style.maxWidth - style.pad * 2;
+      const innerMax = textMax - style.pad * 2;
       lines = wrapText(d.text, style.fontSize, innerMax);
       const textW = Math.max(...lines.map((l) => measureText(l, style.fontSize)));
       w = Math.min(WHITEBOARD_WIDTH - WHITEBOARD_MARGIN * 2, textW + style.pad * 2);

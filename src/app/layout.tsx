@@ -6,6 +6,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { GithubInstallReturn } from "@/components/vibe-coder/GithubInstallReturn";
 import { QuestionAccessProvider } from "@/components/usage/QuestionAccess";
 import { PageTransition } from "@/components/site/PageTransition";
+import { TutorLaunchOverlay } from "@/components/site/TutorLaunchOverlay";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
@@ -108,6 +109,8 @@ export default function RootLayout({
             <TooltipProvider delayDuration={200}>
               <GithubInstallReturn />
               <PageTransition>{children}</PageTransition>
+              {/* Outside PageTransition: its transform would break position: fixed. */}
+              <TutorLaunchOverlay />
             </TooltipProvider>
           </QuestionAccessProvider>
         </AuthProvider>

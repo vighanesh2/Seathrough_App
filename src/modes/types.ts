@@ -29,7 +29,9 @@ export type ModeId =
   | "explain-video"
   | "explainer-videos"
   | "course-creator"
-  | "course-generator";
+  | "course-generator"
+  | "generate-quizzes"
+  | "vibe-know";
 
 export type ModeKind = "learning" | "tool";
 

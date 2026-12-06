@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Library,
   Lightbulb,
+  ListChecks,
   Mic,
   Monitor,
   Bug,
@@ -23,6 +24,7 @@ import {
   Sparkles,
   Film,
   WandSparkles,
+  Waypoints,
 } from "lucide-react";
 import type { ModeId } from "@/modes/types";
 
@@ -44,6 +46,11 @@ export const MODE_UI: Record<ModeId, ModeUi> = {
     icon: Newspaper,
     hint: "Ask what happened. Credible sources, photos, and quotes land on the board.",
     tone: "copper",
+  },
+  "generate-quizzes": {
+    icon: ListChecks,
+    hint: "Say or type a topic, or attach notes — get big multiple-choice practice cards.",
+    tone: "blue",
   },
   "course-generator": {
     icon: Library,
@@ -93,6 +100,11 @@ export const MODE_UI: Record<ModeId, ModeUi> = {
   "system-design": {
     icon: Network,
     hint: "Watch a full design stay on the board, diagram under diagram.",
+    tone: "copper",
+  },
+  "vibe-know": {
+    icon: Waypoints,
+    hint: "Paste a public GitHub repo. Get an architecture map and layer-by-layer details.",
     tone: "copper",
   },
   "data-flow": {
