@@ -9,6 +9,7 @@ import {
   getRepoBlobText,
   getRepoMeta,
   getRepoTree,
+  resolveGithubReadToken,
 } from "@/lib/data-flow/githubApp";
 
 export type RepoSourceFile = {
@@ -80,19 +81,21 @@ export async function fetchRepoSourceFiles(input: {
     throw new Error("Invalid repository name. Expected owner/repo.");
   }
 
+  const token = resolveGithubReadToken(input.token);
+
   const meta = await getRepoMeta({
-    token: input.token,
+    token,
     owner,
     repo,
   });
-  if (meta.private && !input.token) {
+  if (meta.private && !token) {
     throw new Error(
       "This repository is private. Connect GitHub and grant access.",
     );
   }
   const ref = (input.ref || meta.defaultBranch).trim();
   const tree = await getRepoTree({
-    token: input.token,
+    token,
     owner,
     repo,
     ref,
@@ -116,7 +119,9 @@ export async function fetchRepoSourceFiles(input: {
     })
     .slice(0, fileCap);
 
-  const useRaw = !input.token;
+  // Public blobs via raw.githubusercontent.com (no API quota). Auth token is
+  // only needed for private contents + meta/tree rate limits.
+  const useRaw = !meta.private;
   const downloaded = await mapPool(candidates, CONCURRENCY, async (entry) => {
     try {
       const content = useRaw
@@ -127,7 +132,7 @@ export async function fetchRepoSourceFiles(input: {
             path: entry.path,
           })
         : await getRepoBlobText({
-            token: input.token,
+            token,
             owner,
             repo,
             sha: entry.sha,

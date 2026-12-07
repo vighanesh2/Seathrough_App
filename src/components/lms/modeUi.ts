@@ -21,9 +21,8 @@ import {
   Network,
   Newspaper,
   PenLine,
-  Sparkles,
   Film,
-  WandSparkles,
+  Pencil,
   Waypoints,
 } from "lucide-react";
 import type { ModeId } from "@/modes/types";
@@ -38,7 +37,7 @@ export type ModeUi = {
 
 export const MODE_UI: Record<ModeId, ModeUi> = {
   "smart-tutor": {
-    icon: Sparkles,
+    icon: BookOpen,
     hint: "Talk through a topic. Diagrams and physics figures appear when they help.",
     tone: "blue",
   },
@@ -88,7 +87,7 @@ export const MODE_UI: Record<ModeId, ModeUi> = {
     tone: "blue",
   },
   "ai-tutor-v2": {
-    icon: Sparkles,
+    icon: PenLine,
     hint: "Ask a question. Watch a streamed whiteboard lesson with follow-ups.",
     tone: "blue",
   },
@@ -104,7 +103,7 @@ export const MODE_UI: Record<ModeId, ModeUi> = {
   },
   "vibe-know": {
     icon: Waypoints,
-    hint: "Paste a public GitHub repo. Get an architecture map and layer-by-layer details.",
+    hint: "Paste a repo and run checks on each feature.",
     tone: "copper",
   },
   "data-flow": {
@@ -153,7 +152,7 @@ export const MODE_UI: Record<ModeId, ModeUi> = {
     tone: "ink",
   },
   "draw-engine": {
-    icon: WandSparkles,
+    icon: Pencil,
     hint: "Timed board commands — for trying the draw engine.",
     tone: "ink",
   },

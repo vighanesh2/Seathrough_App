@@ -53,7 +53,7 @@ export function ViewSidebar({
         <p className="truncate text-[12px] font-medium text-[#171717]">{repo}</p>
       </div>
 
-      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 py-2" aria-label="Vibe Know panels">
+      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 py-2" aria-label="Panels">
         <p className="px-2 pb-1.5 text-[11px] font-medium text-[#737373]">
           Views
         </p>

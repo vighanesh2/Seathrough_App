@@ -1296,3 +1296,233 @@ html.marketing-page .font-display {
   .lp-ink-stroke { stroke-dashoffset: 0; transition: none; }
   .lp-hand-note { opacity: 1; transform: rotate(-3deg); transition: none; }
 }
+
+/* Vibe Know — check concept visualizations */
+@keyframes vk-viz-fade {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes vk-viz-pulse {
+  0%,
+  100% {
+    transform: translateX(0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+}
+@keyframes vk-viz-stamp {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.04);
+  }
+}
+@keyframes vk-viz-scan-line {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+@keyframes vk-viz-reject {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateX(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+}
+@keyframes vk-viz-accept {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes vk-viz-check {
+  0%,
+  100% {
+    transform: scale(0.9);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+}
+@keyframes vk-viz-key {
+  0%,
+  100% {
+    transform: translateX(0) rotate(-8deg);
+  }
+  50% {
+    transform: translateX(10px) rotate(0deg);
+  }
+}
+@keyframes vk-viz-unlock {
+  0%,
+  40% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  55%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes vk-viz-dot {
+  0% {
+    opacity: 0.2;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+  60%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+}
+@keyframes vk-viz-gate {
+  0%,
+  100% {
+    width: 28%;
+  }
+  50% {
+    width: 72%;
+  }
+}
+@keyframes vk-viz-shield {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+@keyframes vk-viz-tunnel {
+  0% {
+    left: -35%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+@keyframes vk-viz-lock {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+@keyframes vk-viz-beam {
+  0% {
+    top: 18%;
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.55;
+  }
+  100% {
+    top: 62%;
+    opacity: 0.2;
+  }
+}
+
+.vk-viz-fade {
+  animation: vk-viz-fade 2.4s ease-in-out infinite;
+}
+.vk-viz-pulse {
+  animation: vk-viz-pulse 1.4s ease-in-out infinite;
+}
+.vk-viz-stamp {
+  animation: vk-viz-stamp 2.2s ease-in-out infinite;
+}
+.vk-viz-scan-line {
+  position: absolute;
+  inset-y: 0;
+  left: 0;
+  width: 28%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(27, 108, 168, 0.28),
+    transparent
+  );
+  animation: vk-viz-scan-line 2s ease-in-out infinite;
+}
+.vk-viz-reject {
+  animation: vk-viz-reject 2.6s ease-in-out infinite;
+}
+.vk-viz-accept {
+  animation: vk-viz-accept 2.6s ease-in-out infinite 0.4s;
+}
+.vk-viz-check {
+  display: inline-block;
+  animation: vk-viz-check 1.8s ease-in-out infinite;
+}
+.vk-viz-key {
+  animation: vk-viz-key 2.4s ease-in-out infinite;
+}
+.vk-viz-unlock {
+  animation: vk-viz-unlock 2.4s ease-in-out infinite;
+}
+.vk-viz-dot {
+  animation: vk-viz-dot 1.8s ease-in-out infinite;
+}
+.vk-viz-gate {
+  animation: vk-viz-gate 2.8s ease-in-out infinite;
+}
+.vk-viz-shield {
+  animation: vk-viz-shield 2s ease-in-out infinite;
+}
+.vk-viz-tunnel {
+  animation: vk-viz-tunnel 1.8s linear infinite;
+}
+.vk-viz-lock {
+  animation: vk-viz-lock 2s ease-in-out infinite;
+}
+.vk-viz-beam {
+  animation: vk-viz-beam 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vk-viz-fade,
+  .vk-viz-pulse,
+  .vk-viz-stamp,
+  .vk-viz-scan-line,
+  .vk-viz-reject,
+  .vk-viz-accept,
+  .vk-viz-check,
+  .vk-viz-key,
+  .vk-viz-unlock,
+  .vk-viz-dot,
+  .vk-viz-gate,
+  .vk-viz-shield,
+  .vk-viz-tunnel,
+  .vk-viz-lock,
+  .vk-viz-beam {
+    animation: none !important;
+  }
+}
+

@@ -1,6 +1,110 @@
 import type { VoiceLessonPlan } from "@/lib/voice-tutor/sessionTypes";
 import type { WhiteboardSession } from "@/lib/voice-tutor/whiteboard/schema";
+import type {
+  VibeKnowCheckDetail,
+  VibeKnowCheckResult,
+  VibeKnowSuggestedCheck,
+} from "@/lib/vibe-know/checkTypes";
+import type {
+  VibeKnowIntakeAnswers,
+  VibeKnowIntakeDraft,
+} from "@/lib/vibe-know/intakeTypes";
 import type { VibeKnowMap } from "@/lib/vibe-know/types";
+
+export async function requestVibeKnowIntake(
+  repoUrl: string,
+  signal?: AbortSignal,
+): Promise<VibeKnowIntakeDraft> {
+  const res = await fetch("/api/vibe-know/intake", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ repoUrl }),
+    signal,
+  });
+  const json = (await res.json().catch(() => ({}))) as VibeKnowIntakeDraft & {
+    error?: string;
+  };
+  if (
+    !res.ok ||
+    !json.fullName ||
+    !json.title ||
+    !json.summary ||
+    !Array.isArray(json.features)
+  ) {
+    throw new Error(json.error || "Couldn't analyze that repository.");
+  }
+  return json;
+}
+
+export async function requestVibeKnowFeatureChecksSuggest(
+  feature: string,
+  answers: VibeKnowIntakeAnswers,
+  signal?: AbortSignal,
+): Promise<VibeKnowSuggestedCheck[]> {
+  const res = await fetch("/api/vibe-know/feature-checks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "suggest", feature, answers }),
+    signal,
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    checks?: VibeKnowSuggestedCheck[];
+    error?: string;
+  };
+  if (!res.ok || !Array.isArray(json.checks) || !json.checks.length) {
+    throw new Error(json.error || "Couldn't suggest checks for that feature.");
+  }
+  return json.checks;
+}
+
+export async function requestVibeKnowFeatureChecksRun(
+  feature: string,
+  checks: VibeKnowSuggestedCheck[],
+  answers: VibeKnowIntakeAnswers,
+  signal?: AbortSignal,
+): Promise<VibeKnowCheckResult[]> {
+  const res = await fetch("/api/vibe-know/feature-checks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "run", feature, checks, answers }),
+    signal,
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    results?: VibeKnowCheckResult[];
+    error?: string;
+  };
+  if (!res.ok || !Array.isArray(json.results) || !json.results.length) {
+    throw new Error(json.error || "Couldn't run those feature checks.");
+  }
+  return json.results;
+}
+
+export async function requestVibeKnowFeatureCheckDetail(
+  feature: string,
+  check: VibeKnowCheckResult,
+  answers: VibeKnowIntakeAnswers,
+  signal?: AbortSignal,
+): Promise<VibeKnowCheckDetail> {
+  const res = await fetch("/api/vibe-know/feature-checks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "detail", feature, check, answers }),
+    signal,
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    detail?: VibeKnowCheckDetail;
+    error?: string;
+  };
+  if (
+    !res.ok ||
+    !json.detail?.explanation ||
+    !json.detail.agentPrompt ||
+    !json.detail.picture?.rows?.length
+  ) {
+    throw new Error(json.error || "Couldn't explain that check.");
+  }
+  return json.detail;
+}
 
 export async function requestVibeKnowMap(
   repoUrl: string,

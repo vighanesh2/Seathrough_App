@@ -1,20 +1,20 @@
 import type { ModeDefinition } from "@/modes/types";
 
-/** Vibe Know: public repo URL → plain-English map of how the app fits together. */
+/** Check your code: public repo → feature checks in plain English. */
 export const vibeKnowMode: ModeDefinition = {
   id: "vibe-know",
   href: "/vibe-know",
-  navLabel: "Vibe Know",
-  title: "Vibe Know",
+  navLabel: "Check your code",
+  title: "Check your code",
   description:
-    "Paste a public GitHub repo. See how the pieces fit together in plain English.",
+    "Paste a public GitHub repo and run checks on each feature.",
   kind: "tool",
   group: "studio",
   order: 2.1,
   enabled: true,
   badge: "new",
   usesWhiteboard: false,
-  metaTitle: "Vibe Know – How Your App Fits Together",
+  metaTitle: "Check your code",
   metaDescription:
-    "Paste a public GitHub repo and get a simple map: UI, login, server, saved data, payments & AI — plus what breaks if you change each piece.",
+    "Paste a public GitHub repo and run plain-English checks on each feature.",
 };

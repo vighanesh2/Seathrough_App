@@ -187,6 +187,18 @@ function appJwt(): string {
   return `${data}.${signature}`;
 }
 
+/**
+ * Prefer an explicit token; otherwise use optional server `GITHUB_TOKEN` /
+ * `GITHUB_PAT` so public-repo meta/tree calls are authenticated (5k/hr vs 60/hr).
+ */
+export function resolveGithubReadToken(explicit?: string): string | undefined {
+  const fromArg = explicit?.trim();
+  if (fromArg) return fromArg;
+  const fromEnv =
+    process.env.GITHUB_TOKEN?.trim() || process.env.GITHUB_PAT?.trim();
+  return fromEnv || undefined;
+}
+
 async function githubFetch<T>(
   path: string,
   init?: RequestInit & { token?: string },
@@ -206,7 +218,16 @@ async function githubFetch<T>(
   });
   if (!response.ok) {
     const raw = await response.text().catch(() => "");
-    const hint = raw.replace(/\s+/g, " ").replace(/Bearer\s+\S+/gi, "Bearer").slice(0, 120);
+    const hint = raw.replace(/\s+/g, " ").replace(/Bearer\s+\S+/gi, "Bearer").slice(0, 180);
+    if (
+      response.status === 403 &&
+      /rate limit exceeded/i.test(hint) &&
+      !init?.token
+    ) {
+      throw new Error(
+        "GitHub rate limit hit for unauthenticated requests. Add a GITHUB_TOKEN (classic PAT with public_repo or fine-grained Contents: Read) to .env and restart the server.",
+      );
+    }
     throw new Error(
       hint
         ? `GitHub API ${response.status} for ${path}. ${hint}`

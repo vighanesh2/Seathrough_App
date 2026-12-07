@@ -1,9 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { forwardRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, LoaderCircle, Menu } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  ListChecks,
+  LoaderCircle,
+  Menu,
+  Network,
+  Waypoints,
+  type LucideIcon,
+} from "lucide-react";
 import { listModesByGroup } from "@/modes/registry";
 import { usePendingNav } from "@/lib/navigation/pendingNav";
 import { AccountMenu } from "@/components/lms/AccountMenu";
@@ -83,6 +93,8 @@ function FeatureRow({
 type MarketingNavItem = {
   label: string;
   href: string;
+  hint: string;
+  icon: LucideIcon;
   /** "anchor" reserved for in-page links (e.g. #pricing) when that nav returns. */
   kind: "studio" | "anchor";
 };
@@ -97,19 +109,120 @@ const MARKETING_NAV_GROUPS: {
     id: "learners",
     label: "Learners",
     items: [
-      { label: "AI Tutor", href: "/smart-tutor", kind: "studio" },
-      { label: "Generate Quizzes", href: "/generate-quizzes", kind: "studio" },
+      {
+        label: "AI Tutor",
+        href: "/smart-tutor",
+        kind: "studio",
+        icon: BookOpen,
+        hint: "Talk through a topic with diagrams when they help.",
+      },
+      {
+        label: "Generate Quizzes",
+        href: "/generate-quizzes",
+        kind: "studio",
+        icon: ListChecks,
+        hint: "Turn a lesson or topic into practice questions.",
+      },
     ],
   },
   {
     id: "software-visuals",
     label: "Software Visuals",
     items: [
-      { label: "System Design", href: "/system-design", kind: "studio" },
-      { label: "Vibe Know", href: "/vibe-know", kind: "studio" },
+      {
+        label: "System Design",
+        href: "/system-design",
+        kind: "studio",
+        icon: Network,
+        hint: "Watch a full design stay on the board.",
+      },
+      {
+        label: "Check your code",
+        href: "/vibe-know",
+        kind: "studio",
+        icon: Waypoints,
+        hint: "Paste a repo and run checks on each feature.",
+      },
     ],
   },
 ];
+
+const MarketingNavRow = forwardRef<
+  HTMLButtonElement,
+  {
+    item: MarketingNavItem;
+    dark: boolean;
+    active: boolean;
+    pending: boolean;
+    onPick: () => void;
+  }
+>(function MarketingNavRow({ item, dark, active, pending, onPick }, ref) {
+  const Icon = item.icon;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onPick}
+      className={cn(
+        "group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+        dark
+          ? active
+            ? "bg-white/10"
+            : "hover:bg-white/8"
+          : active
+            ? "bg-[#f4f1ff]"
+            : "hover:bg-[#fafafa]",
+      )}
+    >
+      <span
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-lg",
+          dark ? "bg-white/10 text-white" : "bg-[#f0ebff] text-[#5b45c7]",
+        )}
+      >
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            "block text-[14px] font-medium tracking-[-0.01em]",
+            dark
+              ? active
+                ? "text-white"
+                : "text-white/90"
+              : active
+                ? "text-[#5b4fd4]"
+                : "text-[#16161a]",
+          )}
+        >
+          {item.label}
+        </span>
+        <span
+          className={cn(
+            "mt-0.5 block text-[12px] leading-4",
+            dark ? "text-white/50" : "text-[#71717a]",
+          )}
+        >
+          {item.hint}
+        </span>
+      </span>
+      <span
+        className={cn(
+          "flex size-7 shrink-0 items-center justify-center rounded-full transition",
+          dark
+            ? "bg-white/10 text-white/70 group-hover:bg-white/15 group-hover:text-white"
+            : "bg-[#f4f4f5] text-[#71717a] group-hover:bg-[#7c5cfc] group-hover:text-white",
+        )}
+      >
+        {pending ? (
+          <LoaderCircle className="size-3.5 animate-spin" aria-label="Loading" />
+        ) : (
+          <ArrowRight className="size-3.5" />
+        )}
+      </span>
+    </button>
+  );
+});
 
 function goMarketingNav(
   item: MarketingNavItem,
@@ -259,46 +372,29 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                       sideOffset={12}
                       collisionPadding={16}
                       className={cn(
-                        "w-56 rounded-xl border p-1.5 shadow-[0_16px_40px_-16px_rgba(22,22,26,0.28)] ring-0",
+                        "w-[320px] rounded-xl border p-1.5 shadow-[0_16px_40px_-16px_rgba(22,22,26,0.28)] ring-0",
                         dark
                           ? "border-[#2a2a2e] bg-[#16161a] text-[#f4f4f5]"
                           : "border-[#ececee] bg-white text-[#16161a]",
                       )}
                     >
-                      <div className="flex flex-col">
-                        {group.items.map((item) => {
-                          const itemActive =
-                            item.kind === "studio" &&
-                            pathUnder(pathname, item.href);
-                          return (
-                            <button
-                              key={item.href}
-                              type="button"
-                              onClick={() => {
-                                setOpenGroupId(null);
-                                goMarketingNav(item, openStudio);
-                              }}
-                              className={cn(
-                                "flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition-colors",
-                                dark
-                                  ? itemActive
-                                    ? "bg-white/10 text-white"
-                                    : "text-white/80 hover:bg-white/8 hover:text-white"
-                                  : itemActive
-                                    ? "bg-[#f4f1ff] text-[#5b4fd4]"
-                                    : "text-[#16161a] hover:bg-[#fafafa]",
-                              )}
-                            >
-                              {item.label}
-                              {pendingHref === item.href ? (
-                                <LoaderCircle
-                                  className="size-3.5 animate-spin"
-                                  aria-label="Loading"
-                                />
-                              ) : null}
-                            </button>
-                          );
-                        })}
+                      <div className="flex flex-col gap-0.5">
+                        {group.items.map((item) => (
+                          <MarketingNavRow
+                            key={item.href}
+                            item={item}
+                            dark={dark}
+                            active={
+                              item.kind === "studio" &&
+                              pathUnder(pathname, item.href)
+                            }
+                            pending={pendingHref === item.href}
+                            onPick={() => {
+                              setOpenGroupId(null);
+                              goMarketingNav(item, openStudio);
+                            }}
+                          />
+                        ))}
                       </div>
                     </PopoverContent>
                   </Popover>
@@ -472,18 +568,16 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                         </p>
                         {group.items.map((item) => (
                           <SheetClose asChild key={item.href}>
-                            <button
-                              type="button"
-                              onClick={() => goMarketingNav(item, openStudio)}
-                              className={cn(
-                                "w-full cursor-pointer rounded-lg px-3 py-2.5 text-left text-[15px]",
-                                dark
-                                  ? "text-white/80 hover:bg-white/8 hover:text-white"
-                                  : "text-[#3f3f46] hover:bg-[#fafafa] hover:text-[#16161a]",
-                              )}
-                            >
-                              {item.label}
-                            </button>
+                            <MarketingNavRow
+                              item={item}
+                              dark={dark}
+                              active={
+                                item.kind === "studio" &&
+                                pathUnder(pathname, item.href)
+                              }
+                              pending={pendingHref === item.href}
+                              onPick={() => goMarketingNav(item, openStudio)}
+                            />
                           </SheetClose>
                         ))}
                       </div>

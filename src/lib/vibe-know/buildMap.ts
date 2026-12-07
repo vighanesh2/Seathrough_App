@@ -30,7 +30,7 @@ export async function buildVibeKnowMap(input: {
   });
 
   if (fetched.private && !input.token) {
-    throw new Error("That repository looks private. Vibe Know works on public repos.");
+    throw new Error("That repository looks private. This tool works on public repos.");
   }
 
   if (!fetched.files.length) {
