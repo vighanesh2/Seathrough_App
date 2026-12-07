@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { parseGithubRepoInput } from "@/lib/data-flow/parseRepoUrl";
-import { fetchRepoSourceFiles } from "@/lib/data-flow/repoFiles";
 import { completeJson } from "@/lib/voice-tutor/brain";
 import { formatIntakeDigest } from "@/lib/vibe-know/planIntake";
+import { getCachedRepoSourceFiles } from "@/lib/vibe-know/repoDigestCache";
 import type { VibeKnowCheckResult } from "@/lib/vibe-know/checkTypes";
 import type { VibeKnowIntakeAnswers } from "@/lib/vibe-know/intakeTypes";
 
@@ -63,10 +63,10 @@ export async function runFeatureChecks(input: {
   const parsed = parseGithubRepoInput(input.answers.repoUrl);
   if (!parsed) throw new Error("Paste a public GitHub URL or owner/repo.");
 
-  const fetched = await fetchRepoSourceFiles({
+  const fetched = await getCachedRepoSourceFiles({
     fullName: parsed.fullName,
     ref: parsed.ref,
-    maxFiles: 110,
+    maxFiles: 90,
   });
   if (!fetched.files.length) {
     throw new Error("Couldn't download source files from that repo.");

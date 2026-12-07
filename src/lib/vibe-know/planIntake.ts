@@ -1,14 +1,12 @@
 import { z } from "zod";
 import { parseGithubRepoInput } from "@/lib/data-flow/parseRepoUrl";
-import {
-  fetchRepoSourceFiles,
-  type RepoSourceFile,
-} from "@/lib/data-flow/repoFiles";
+import type { RepoSourceFile } from "@/lib/data-flow/repoFiles";
 import { completeJson } from "@/lib/voice-tutor/brain";
 import type {
   VibeKnowAppKind,
   VibeKnowIntakeDraft,
 } from "@/lib/vibe-know/intakeTypes";
+import { getCachedRepoSourceFiles } from "@/lib/vibe-know/repoDigestCache";
 
 const DraftSchema = z.object({
   title: z.string().min(2).max(80),
@@ -118,7 +116,7 @@ export async function planVibeKnowIntake(input: {
     throw new Error("Paste a public GitHub URL or owner/repo.");
   }
 
-  const fetched = await fetchRepoSourceFiles({
+  const fetched = await getCachedRepoSourceFiles({
     fullName: parsed.fullName,
     ref: parsed.ref,
     maxFiles: 90,

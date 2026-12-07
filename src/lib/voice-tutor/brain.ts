@@ -97,6 +97,11 @@ function client() {
   };
 }
 
+function repairJsonText(text: string): string {
+  // Common model slip: trailing commas before } or ]
+  return text.replace(/,\s*([}\]])/g, "$1");
+}
+
 function extractJson(raw: string): unknown {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -104,7 +109,17 @@ function extractJson(raw: string): unknown {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("Model returned no JSON object.");
-  const parsed = JSON.parse(text.slice(start, end + 1)) as unknown;
+  const slice = text.slice(start, end + 1);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(slice) as unknown;
+  } catch (first) {
+    try {
+      parsed = JSON.parse(repairJsonText(slice)) as unknown;
+    } catch {
+      throw first;
+    }
+  }
   // gpt-oss on Groq sometimes wraps JSON as a fake tool call: { name, arguments }
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
     const rec = parsed as Record<string, unknown>;
