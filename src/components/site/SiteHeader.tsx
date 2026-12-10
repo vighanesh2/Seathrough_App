@@ -326,80 +326,99 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
           aria-label="Primary"
         >
           {marketing
-            ? MARKETING_NAV_GROUPS.map((group) => {
-                const open = openGroupId === group.id;
-                const active = group.items.some(
-                  (item) =>
-                    item.kind === "studio" && pathUnder(pathname, item.href),
-                );
-                const pending = group.items.some(
-                  (item) => item.href === pendingHref,
-                );
-                return (
-                  <Popover
-                    key={group.id}
-                    open={open}
-                    onOpenChange={(next) =>
-                      setOpenGroupId(next ? group.id : null)
-                    }
-                  >
-                    <PopoverTrigger asChild>
-                      <button
-                        type="button"
+            ? (
+              <>
+                {MARKETING_NAV_GROUPS.map((group) => {
+                  const open = openGroupId === group.id;
+                  const active = group.items.some(
+                    (item) =>
+                      item.kind === "studio" && pathUnder(pathname, item.href),
+                  );
+                  const pending = group.items.some(
+                    (item) => item.href === pendingHref,
+                  );
+                  return (
+                    <Popover
+                      key={group.id}
+                      open={open}
+                      onOpenChange={(next) =>
+                        setOpenGroupId(next ? group.id : null)
+                      }
+                    >
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className={cn(
+                            marketingLinkClass(active || open),
+                            "gap-1",
+                          )}
+                        >
+                          {group.label}
+                          {pending ? (
+                            <LoaderCircle
+                              className="size-3.5 animate-spin"
+                              aria-label="Loading"
+                            />
+                          ) : (
+                            <ChevronDown
+                              className={cn(
+                                "size-3.5 opacity-70 transition duration-200",
+                                open && "rotate-180",
+                              )}
+                            />
+                          )}
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="center"
+                        sideOffset={12}
+                        collisionPadding={16}
                         className={cn(
-                          marketingLinkClass(active || open),
-                          "gap-1",
+                          "w-[320px] rounded-xl border p-1.5 shadow-[0_16px_40px_-16px_rgba(22,22,26,0.28)] ring-0",
+                          dark
+                            ? "border-[#2a2a2e] bg-[#16161a] text-[#f4f4f5]"
+                            : "border-[#ececee] bg-white text-[#16161a]",
                         )}
                       >
-                        {group.label}
-                        {pending ? (
-                          <LoaderCircle
-                            className="size-3.5 animate-spin"
-                            aria-label="Loading"
-                          />
-                        ) : (
-                          <ChevronDown
-                            className={cn(
-                              "size-3.5 opacity-70 transition duration-200",
-                              open && "rotate-180",
-                            )}
-                          />
-                        )}
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent
-                      align="center"
-                      sideOffset={12}
-                      collisionPadding={16}
-                      className={cn(
-                        "w-[320px] rounded-xl border p-1.5 shadow-[0_16px_40px_-16px_rgba(22,22,26,0.28)] ring-0",
-                        dark
-                          ? "border-[#2a2a2e] bg-[#16161a] text-[#f4f4f5]"
-                          : "border-[#ececee] bg-white text-[#16161a]",
-                      )}
-                    >
-                      <div className="flex flex-col gap-0.5">
-                        {group.items.map((item) => (
-                          <MarketingNavRow
-                            key={item.href}
-                            item={item}
-                            dark={dark}
-                            active={
-                              item.kind === "studio" &&
-                              pathUnder(pathname, item.href)
-                            }
-                            pending={pendingHref === item.href}
-                            onPick={() => {
-                              setOpenGroupId(null);
-                              goMarketingNav(item, openStudio);
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                );
-              })
+                        <div className="flex flex-col gap-0.5">
+                          {group.items.map((item) => (
+                            <MarketingNavRow
+                              key={item.href}
+                              item={item}
+                              dark={dark}
+                              active={
+                                item.kind === "studio" &&
+                                pathUnder(pathname, item.href)
+                              }
+                              pending={pendingHref === item.href}
+                              onPick={() => {
+                                setOpenGroupId(null);
+                                goMarketingNav(item, openStudio);
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  );
+                })}
+                <Link
+                  href="/studio"
+                  className={cn(
+                    "inline-flex cursor-pointer items-center rounded-full px-3 py-1 text-[13px] font-medium outline-none transition",
+                    pathUnder(pathname, "/studio")
+                      ? dark
+                        ? "bg-white text-[#111]"
+                        : "bg-[#16161a] text-white"
+                      : dark
+                        ? "text-white/70 hover:bg-white/8 hover:text-white"
+                        : "text-[#16161a] hover:bg-[#fafafa]",
+                  )}
+                >
+                  Studio
+                </Link>
+              </>
+            )
             : null}
           {!marketing ? (
           <Popover open={featuresOpen} onOpenChange={setFeaturesOpen}>
@@ -582,6 +601,25 @@ export function SiteHeader({ variant = "default" }: SiteHeaderProps) {
                         ))}
                       </div>
                     ))}
+                    <div className="mt-1 px-1">
+                      <SheetClose asChild>
+                        <Link
+                          href="/studio"
+                          className={cn(
+                            "flex w-full items-center rounded-xl px-3 py-2.5 text-[14px] font-medium",
+                            pathUnder(pathname, "/studio")
+                              ? dark
+                                ? "bg-white/10 text-white"
+                                : "bg-[#16161a] text-white"
+                              : dark
+                                ? "text-white/80 hover:bg-white/8"
+                                : "text-[#16161a] hover:bg-[#fafafa]",
+                          )}
+                        >
+                          Studio
+                        </Link>
+                      </SheetClose>
+                    </div>
                     <div className="mt-2 flex items-center gap-2 px-1">
                       <ThemeToggle variant="marketing" />
                       <span
