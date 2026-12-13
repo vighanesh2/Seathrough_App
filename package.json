@@ -58,7 +58,8 @@
     "smoke:topics": "npx --yes esbuild scripts/smoke-topics.ts --bundle --platform=node --outfile=/tmp/smoke-topics.js && node /tmp/smoke-topics.js",
     "smoke:token-compression": "npx --yes esbuild scripts/smoke-token-compression.ts --bundle --platform=node --outfile=/tmp/smoke-token-compression.js && node /tmp/smoke-token-compression.js",
     "eval:token-compression-gold": "npx --yes esbuild scripts/eval-token-compression-gold.ts --bundle --platform=node --outfile=/tmp/eval-token-compression-gold.js && node --env-file=.env.local /tmp/eval-token-compression-gold.js",
-    "explainer:dev": "npx --yes esbuild scripts/explainer/dev.ts --bundle --platform=node --format=esm --packages=external --outfile=scripts/.smoke-explainer-dev.mjs && node scripts/.smoke-explainer-dev.mjs"
+    "explainer:dev": "npx --yes esbuild scripts/explainer/dev.ts --bundle --platform=node --format=esm --packages=external --outfile=scripts/.smoke-explainer-dev.mjs && node scripts/.smoke-explainer-dev.mjs",
+    "smoke:lesson-cache": "npx --yes esbuild scripts/smoke-lesson-cache.ts --bundle --platform=node --packages=external --outfile=/tmp/smoke-lesson-cache.js && NODE_PATH=./node_modules node /tmp/smoke-lesson-cache.js"
   },
   "dependencies": {
     "@axe-core/playwright": "^4.14.0",
@@ -107,6 +108,7 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-konva": "^19.2.5",
+    "redis": "^5.12.5",
     "roughjs": "^4.6.6",
     "sanitize-html": "^2.17.7",
     "shadcn": "^4.18.0",

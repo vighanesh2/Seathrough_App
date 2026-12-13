@@ -89,6 +89,25 @@ export {
   stripTopicIntensifiers,
 } from "@/lib/voice-tutor/intakeShared";
 
+/**
+ * Bump when the plan prompts / plan-shaping code change in a way that should
+ * stop reusing cached lessons (lesson cache key input).
+ */
+export const VOICE_PLAN_CACHE_VERSION = "2026-12-13.1";
+
+/** Offline / failed-model stub plans — complete-looking but never shareable. */
+const degradedPlans = new WeakSet<object>();
+
+function markDegraded(plan: VoiceLessonPlan): VoiceLessonPlan {
+  degradedPlans.add(plan);
+  return plan;
+}
+
+/** True when this plan came from a fallback path (do not cache it). */
+export function isDegradedPlan(plan: unknown): boolean {
+  return typeof plan === "object" && plan !== null && degradedPlans.has(plan);
+}
+
 function client() {
   const cfg = getLlmConfig();
   return {
@@ -1727,7 +1746,9 @@ ${
           priorBlock,
           followUpTopic: followUpOf?.topic ?? null,
         });
-        return withSources(newsPlan ?? normalizePlanTeachFirst(openTopicFallbackPlan(clean)));
+        return withSources(
+          newsPlan ?? markDegraded(normalizePlanTeachFirst(openTopicFallbackPlan(clean))),
+        );
       }
 
       // Board diagram is its own small call (parallel) — far more reliable than
@@ -1838,7 +1859,7 @@ ${physicsBlock}${research}`,
         );
       }
 
-      return normalizePlanTeachFirst(openTopicFallbackPlan(clean));
+      return markDegraded(normalizePlanTeachFirst(openTopicFallbackPlan(clean)));
     }
 
     if (input.mode === "plan" && input.priorLesson) {
@@ -2091,8 +2112,8 @@ Rules:
 
   // Explicit plan requests (smoke / API) still get a fallback lesson offline.
   if (input.mode === "plan") {
-    const plan = normalizePlanTeachFirst(
-      openTopicFallbackPlan(cleanTopicLabel(userText)),
+    const plan = markDegraded(
+      normalizePlanTeachFirst(openTopicFallbackPlan(cleanTopicLabel(userText))),
     );
     return {
       say: lockSayForPlan(plan),

@@ -143,6 +143,21 @@ function withFigures(drafts: WhiteboardDraftItem[], figures: BeatFigure[]): Whit
   return out;
 }
 
+/** Bump when board prompts / layout change (lesson cache key input). */
+export const WHITEBOARD_CACHE_VERSION = "2026-12-13.1";
+
+/** Boards built after the model or picture lookup failed — never cached. */
+const degradedBoards = new WeakSet<object>();
+
+export function isDegradedWhiteboard(session: unknown): boolean {
+  return typeof session === "object" && session !== null && degradedBoards.has(session);
+}
+
+/** Prompt text is part of the cache key, so prompt edits change keys automatically. */
+export function whiteboardPromptText(style: VoiceTutorStyle): string {
+  return style === "news" ? NEWS_SYSTEM : SYSTEM;
+}
+
 /** Turn a lesson plan into a laid-out whiteboard session (exact coordinates). */
 export async function generateWhiteboard(
   plan: VoiceLessonPlan,
@@ -151,7 +166,11 @@ export async function generateWhiteboard(
   const beatOrder = plan.beats.map((b) => b.id);
   let drafts: WhiteboardDraftItem[] = [];
   // Pictures are looked up alongside the board draft, not after it.
-  const figuresPromise = pickLessonImages(plan, style).catch(() => [] as BeatFigure[]);
+  let degraded = false;
+  const figuresPromise = pickLessonImages(plan, style).catch(() => {
+    degraded = true;
+    return [] as BeatFigure[];
+  });
   try {
     const raw = await completeJson({
       system: style === "news" ? NEWS_SYSTEM : SYSTEM,
@@ -161,14 +180,18 @@ export async function generateWhiteboard(
     drafts = parseDrafts(raw, plan);
   } catch (error) {
     console.warn("[whiteboard] model draft failed, using lesson board content", error);
+    degraded = true;
   }
 
   // Too thin to teach from (e.g. most beats empty) → deterministic fallback.
   const coveredBeats = new Set(drafts.map((d) => d.beatId));
   if (drafts.length < 3 || coveredBeats.size < Math.ceil(beatOrder.length / 2)) {
     drafts = draftsFromBeats(plan);
+    degraded = true;
   }
 
   drafts = withFigures(drafts, await figuresPromise);
-  return layoutWhiteboard({ topic: plan.topic, drafts, beatOrder });
+  const session = layoutWhiteboard({ topic: plan.topic, drafts, beatOrder });
+  if (degraded) degradedBoards.add(session);
+  return session;
 }
