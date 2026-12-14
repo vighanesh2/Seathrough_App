@@ -153,6 +153,12 @@ export async function POST(request: Request) {
       diagrams,
       style,
       attachmentId,
+      // A specific ask in chat ("binary search") plans right here — use the
+      // shared lesson cache so repeat topics (and their whiteboards) hit.
+      planOpenTopic: attachmentId
+        ? undefined
+        : async (focus) =>
+            (await cachedPlanTurn({ question: focus, messages, diagrams, style })).value.plan ?? null,
     });
     return Response.json(turn);
   } catch (error) {

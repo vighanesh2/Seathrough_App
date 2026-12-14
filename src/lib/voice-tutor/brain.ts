@@ -1284,6 +1284,11 @@ ${context}`,
 
 export async function runVoiceTurn(input: {
   mode: "greet" | "chat" | "plan";
+  /**
+   * Optional (cached) planner for a specific topic picked in chat mode. Falls
+   * back to planning inline when absent, ineligible or failing.
+   */
+  planOpenTopic?: (topic: string) => Promise<VoiceLessonPlan | null>;
   userText?: string;
   messages: ChatMessage[];
   /** When set, off-topic chitchat is voice-only redirect; lesson board stays. */
@@ -2051,7 +2056,9 @@ Rules:
           showOnBoard: false,
         };
       }
-      const plan = await buildOpenPlan(focus);
+      const plan =
+        (input.planOpenTopic ? await input.planOpenTopic(focus).catch(() => null) : null) ??
+        (await buildOpenPlan(focus));
       return {
         say: lockSayForPlan(plan),
         action: "propose_topic",
