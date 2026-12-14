@@ -18,6 +18,7 @@ import { AccountMenu } from "@/components/lms/AccountMenu";
 import { BrandMark } from "@/components/lms/BrandMark";
 import { useQuestionAccess } from "@/components/usage/QuestionAccess";
 import { toUserFacingError } from "@/lib/errors/userFacing";
+import { useBackgroundJobProgress } from "@/lib/jobs/useBackgroundJobProgress";
 import { requestVibeKnowIntake } from "@/lib/vibe-know/client";
 import type {
   VibeKnowIntakeAnswers,
@@ -49,6 +50,9 @@ export function VibeKnowWorkspace() {
   >([]);
   const [closeDetailToken, setCloseDetailToken] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
+  const intakeProgress = useBackgroundJobProgress(
+    "Reading the repo and drafting a short product summary…",
+  );
 
   useEffect(() => {
     return () => abortRef.current?.abort();
@@ -100,7 +104,8 @@ export function VibeKnowWorkspace() {
     setIntakeReached("summary");
     setPhase("loading");
     try {
-      const next = await requestVibeKnowIntake(value, ac.signal);
+      intakeProgress.reset();
+      const next = await requestVibeKnowIntake(value, ac.signal, intakeProgress.onUpdate);
       if (ac.signal.aborted) return;
       setDraft(next);
       setPhase("intake");
@@ -308,7 +313,7 @@ export function VibeKnowWorkspace() {
           ) : null}
 
           {phase === "loading" ? (
-            <VibeKnowIntakeLoading label="Reading the repo and drafting a short product summary…" />
+            <VibeKnowIntakeLoading label={intakeProgress.label} />
           ) : null}
 
           {phase === "intake" && draft ? (

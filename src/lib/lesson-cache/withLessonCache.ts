@@ -170,3 +170,28 @@ export function cacheHeaders(cache: CacheOutcome): Record<string, string> {
     ...(cache.ref ? { "X-Lesson-Cache-Ref": cache.ref } : {}),
   };
 }
+
+/**
+ * Lookup only — never generates, never takes a lease. Null on miss, bypass,
+ * cache disabled or any Redis problem.
+ */
+export async function peekLessonCache<T>(input: {
+  kind: CacheKind;
+  policy: CachePolicy;
+  validate: (payload: unknown) => T | null;
+  config?: LessonCacheConfig;
+}): Promise<T | null> {
+  const cfg = input.config ?? getLessonCacheConfig();
+  if (!cfg.enabled || !cfg.redisUrl || !input.policy.eligible) return null;
+  let fp: string;
+  try {
+    fp = fingerprint({ kind: input.kind, ...input.policy.context });
+  } catch {
+    return null;
+  }
+  const redis = await getRedis(cfg);
+  if (!redis) return null;
+  const keys = cacheKeys(cfg.namespace, input.kind, fp);
+  const r = await readEntry(redis, cfg, keys.entry, { kind: input.kind, fingerprint: fp }, input.validate);
+  return r.status === "hit" ? r.value : null;
+}

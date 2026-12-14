@@ -1,3 +1,4 @@
+import { ASYNC_JOBS_CLIENT_FLAGS, runBackgroundJob } from "@/lib/jobs/client";
 import type { AttachmentMeta } from "@/lib/voice-tutor/attach";
 import type { VoiceTutorStyle } from "@/lib/voice-tutor/lessonStyle";
 import type { ChatMessage, TurnResponse, VoiceLessonPlan } from "@/lib/voice-tutor/sessionTypes";
@@ -42,6 +43,27 @@ export async function requestVoiceTurn(input: {
   attachmentId?: string;
   signal?: AbortSignal;
 }): Promise<TurnResponse> {
+  // Long-form lesson planning → background job (plan + whiteboard) when enabled.
+  if (input.mode === "plan" && !input.attachmentId && !input.priorLesson && ASYNC_JOBS_CLIENT_FLAGS.lesson) {
+    const job = await runBackgroundJob<{ turn: TurnResponse; whiteboard: WhiteboardSession | null }>(
+      "lesson",
+      {
+        mode: "plan",
+        userText: input.userText,
+        topic: input.topic,
+        messages: input.messages ?? [],
+        diagrams: input.diagrams,
+        style: input.style,
+      },
+      { signal: input.signal },
+    );
+    if (job.kind === "done" && job.result?.turn) {
+      if (job.result.turn.plan && job.result.whiteboard) {
+        primeWhiteboard(job.result.turn.plan, input.style ?? "default", job.result.whiteboard);
+      }
+      return job.result.turn;
+    }
+  }
   const res = await fetch("/api/voice-tutor/turn", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -171,12 +193,37 @@ export async function playVoiceTutorAudio(
 
 export type { ChatMessage, TurnResponse, VoiceLessonPlan };
 
+/**
+ * Whiteboards a background lesson job already built, keyed by the exact plan.
+ * If the workspace edits the plan first (e.g. drops quiz beats), the key won't
+ * match and the normal request runs instead.
+ */
+const primedWhiteboards = new Map<string, WhiteboardSession>();
+
+function primeKey(plan: VoiceLessonPlan, style: VoiceTutorStyle) {
+  return `${style}|${JSON.stringify(plan)}`;
+}
+
+function primeWhiteboard(plan: VoiceLessonPlan, style: VoiceTutorStyle, session: WhiteboardSession) {
+  primedWhiteboards.set(primeKey(plan, style), session);
+  while (primedWhiteboards.size > 4) primedWhiteboards.delete(primedWhiteboards.keys().next().value!);
+}
+
+function takePrimedWhiteboard(plan: VoiceLessonPlan, style: VoiceTutorStyle): WhiteboardSession | null {
+  const key = primeKey(plan, style);
+  const hit = primedWhiteboards.get(key) ?? null;
+  if (hit) primedWhiteboards.delete(key);
+  return hit;
+}
+
 /** Lesson plan → whiteboard session JSON with laid-out, non-overlapping items. */
 export async function requestWhiteboard(
   plan: VoiceLessonPlan,
   signal?: AbortSignal,
   style: VoiceTutorStyle = "default",
 ): Promise<WhiteboardSession> {
+  const primed = takePrimedWhiteboard(plan, style);
+  if (primed) return primed;
   const res = await fetch("/api/voice-tutor/whiteboard", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

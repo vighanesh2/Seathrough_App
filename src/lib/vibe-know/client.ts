@@ -1,3 +1,4 @@
+import { runBackgroundJob, type JobUpdate } from "@/lib/jobs/client";
 import type { VoiceLessonPlan } from "@/lib/voice-tutor/sessionTypes";
 import type { WhiteboardSession } from "@/lib/voice-tutor/whiteboard/schema";
 import type {
@@ -14,7 +15,16 @@ import type { VibeKnowMap } from "@/lib/vibe-know/types";
 export async function requestVibeKnowIntake(
   repoUrl: string,
   signal?: AbortSignal,
+  onUpdate?: (u: JobUpdate) => void,
 ): Promise<VibeKnowIntakeDraft> {
+  // Background job when enabled + signed in; otherwise the original sync call.
+  const job = await runBackgroundJob<{ draft: VibeKnowIntakeDraft }>(
+    "repository",
+    { repoUrl },
+    { signal, onUpdate, resumeKey: repoUrl.trim().toLowerCase() },
+  );
+  if (job.kind === "done" && job.result?.draft?.fullName) return job.result.draft;
+
   const res = await fetch("/api/vibe-know/intake", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

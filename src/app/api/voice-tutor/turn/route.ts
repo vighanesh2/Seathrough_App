@@ -1,23 +1,14 @@
 import { envPresence } from "@/lib/env";
 import { toUserFacingError } from "@/lib/errors/userFacing";
-import {
-  cacheHeaders,
-  voicePlanCachePolicy,
-  withLessonCache,
-} from "@/lib/lesson-cache";
+import { cacheHeaders } from "@/lib/lesson-cache";
 import { withLlmApi } from "@/lib/llm/withLlmApi";
 import {
-  isDegradedPlan,
   planVoiceLesson,
   runVoiceTurn,
 } from "@/lib/voice-tutor/brain";
-import { voicePlanGenerationIdentity } from "@/lib/voice-tutor/cacheIdentity";
+import { cachedPlanTurn } from "@/lib/voice-tutor/cachedLesson";
 import { parseVoiceTutorStyle } from "@/lib/voice-tutor/lessonStyle";
-import {
-  TurnResponseSchema,
-  type ChatMessage,
-  type TurnResponse,
-} from "@/lib/voice-tutor/sessionTypes";
+import type { ChatMessage } from "@/lib/voice-tutor/sessionTypes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -133,40 +124,13 @@ export async function POST(request: Request) {
       }
       const question = topic || userText;
       // Shared lesson cache: only standalone public topics (see lesson-cache/policy).
-      const { value: turn, cache } = await withLessonCache<TurnResponse>({
-        kind: "voice-plan",
-        policy: voicePlanCachePolicy({
-          question,
-          messages,
-          diagrams,
-          style,
-          attachmentId,
-          priorLesson,
-          generation: voicePlanGenerationIdentity(),
-        }),
-        validate: (payload) => {
-          const parsed = TurnResponseSchema.safeParse(payload);
-          return parsed.success &&
-            parsed.data.action === "propose_topic" &&
-            parsed.data.plan
-            ? (payload as TurnResponse)
-            : null;
-        },
-        cacheable: (t) =>
-          t.action === "propose_topic" &&
-          Boolean(t.plan) &&
-          !isDegradedPlan(t.plan) &&
-          TurnResponseSchema.safeParse(t).success,
-        generate: () =>
-          runVoiceTurn({
-            mode: "plan",
-            userText: question,
-            messages,
-            diagrams,
-            priorLesson,
-            style,
-            attachmentId,
-          }),
+      const { value: turn, cache } = await cachedPlanTurn({
+        question,
+        messages,
+        diagrams,
+        style,
+        attachmentId,
+        priorLesson,
       });
       return Response.json(turn, { headers: cacheHeaders(cache) });
     }

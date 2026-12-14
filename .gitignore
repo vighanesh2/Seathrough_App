@@ -75,3 +75,6 @@ Physics-tutor-data/**
 /.explainer-videos/
 /video-worker/.venv/
 scripts/.smoke-*.mjs
+
+# bundled background worker (npm run worker:build)
+/dist/
