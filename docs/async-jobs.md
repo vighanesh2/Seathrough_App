@@ -29,7 +29,7 @@ Interactive chat, greeting, clarifying questions, mid-lesson asides, speech, fol
 attached documents all stay on their existing synchronous and streaming paths. Attachments live in the
 web process's memory, so a worker can't see them.
 
-Cache integration: `POST /api/jobs/lessons` first peeks at the lesson cache (read only). A full plan +
+Cache integration: `POST /api/jobs/ai-tutor` first peeks at the lesson cache (read only). A full plan +
 whiteboard hit returns **200 with the result and creates no job**. On a miss, the worker goes through the
 same `withLessonCache` calls as the sync routes, so it re-checks the cache and shares the stampede guard
 and privacy rules.
@@ -41,7 +41,7 @@ All routes require `Authorization: Bearer <supabase access token>`. Responses ar
 | Route | Result |
 |---|---|
 | `POST /api/jobs/repositories` body `{repoUrl}` | **202** `{job_id, status:"queued", status_url}` · 200 same job for a repeated `Idempotency-Key` · 400 not a github.com repo · 409 key reused with a different body · 429 quota/rate (`Retry-After`) · 503 no live dispatcher · 404 flag off |
-| `POST /api/jobs/lessons` body = the `/api/voice-tutor/turn` plan body | **200** `{job_id:null, cached:true, result}` on a cache hit, otherwise as above. 400 for attachments or follow-ups |
+| `POST /api/jobs/ai-tutor` body = the `/api/voice-tutor/turn` plan body | **200** `{job_id:null, cached:true, result}` on a cache hit, otherwise as above. 400 for attachments or follow-ups |
 | `GET /api/jobs/:id` | `{job_id, kind, status, stage, progress, attempt, max_attempts, error_code, next_retry_at, cancel_requested, created_at, started_at, completed_at, updated_at, result}`. `result` is only set when `succeeded`. **404** for missing *and* other users' jobs |
 | `POST /api/jobs/:id/cancel` | 202 `{status}`: `cancelled` straight away if queued/retrying; `running` means the worker stops at its next stage boundary. Provider calls already in flight are not cancelled |
 | `GET /api/jobs?kind=&active=1` | The caller's recent jobs (resume after a refresh) |

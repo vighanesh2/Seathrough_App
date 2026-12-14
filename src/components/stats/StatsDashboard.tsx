@@ -340,7 +340,7 @@ function QueuePanel({ jobs, broker, flags, hist }: { jobs: Section<JobsData>; br
   if (!jobs.ok) return <Panel icon={<Workflow className="size-4" />} title="Job queue" health={jobs.error === "not_set_up" ? "off" : "down"}><Empty text={ERR(jobs.error)} /></Panel>;
   const d = jobs.data;
   const kinds = [
-    { kind: "lesson", label: "Lessons", queue: "ai_generation", on: flags.lessonJobs },
+    { kind: "lesson", label: "AI Tutor", queue: "ai_generation", on: flags.lessonJobs },
     { kind: "repository", label: "Repos", queue: "repository_analysis", on: flags.repositoryJobs },
   ];
   const failedHour = Object.entries(d.last_hour).filter(([k]) => k.endsWith(":failed")).reduce((a, [, n]) => a + n, 0);

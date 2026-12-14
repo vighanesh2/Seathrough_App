@@ -118,7 +118,7 @@ async function submit(
   idempotencyKey: string,
   signal?: AbortSignal,
 ): Promise<{ type: "queued"; jobId: string } | { type: "cached"; result: unknown } | { type: "unavailable"; reason: string }> {
-  const path = kind === "lesson" ? "/api/jobs/lessons" : "/api/jobs/repositories";
+  const path = kind === "lesson" ? "/api/jobs/ai-tutor" : "/api/jobs/repositories";
   const res = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Idempotency-Key": idempotencyKey },

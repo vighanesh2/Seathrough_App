@@ -168,11 +168,11 @@ function unitTests() {
   }
   check("lesson with attachment refused", "error" in lessonInputFromBody({ topic: "x", attachmentId: "a1" }));
   check("follow-up lesson refused", "error" in lessonInputFromBody({ topic: "x", priorLesson: { topic: "a", summary: "b" } }));
-  const li = lessonInputFromBody({
-    topic: "Binary search",
-    messages: [1, 2, 3, 4, 5, 6].map((i) => ({ id: `m${i}`, role: i % 2 ? "user" : "tutor", text: `t${i}` })),
-  });
-  check("lesson input keeps only user lines (max 4), no tutor text", "input" in li && li.input.messages.every((m) => m.role === "user") && li.input.messages.length === 3, li);
+  const history = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ({ id: `m${i}`, role: i % 2 ? "user" : "tutor", text: `t${i}` }));
+  const li = lessonInputFromBody({ topic: "  Binary   Search. ", messages: history });
+  check("named topic keyed on topic alone (normalised, no history)", "input" in li && li.input.question === "binary search" && li.input.messages.length === 0, li);
+  const lu = lessonInputFromBody({ userText: "explain binary search", messages: history });
+  check("free text keeps only user lines (max 4), no tutor text", "input" in lu && lu.input.messages.every((m) => m.role === "user") && lu.input.messages.length === 4, lu);
 }
 
 // ---------------------------------------------------------------------------

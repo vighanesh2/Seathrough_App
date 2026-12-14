@@ -6,6 +6,7 @@ import {
   planVoiceLesson,
   runVoiceTurn,
 } from "@/lib/voice-tutor/brain";
+import { topicOnly } from "@/lib/lesson-cache/policy";
 import { cachedPlanTurn } from "@/lib/voice-tutor/cachedLesson";
 import { parseVoiceTutorStyle } from "@/lib/voice-tutor/lessonStyle";
 import type { ChatMessage } from "@/lib/voice-tutor/sessionTypes";
@@ -122,11 +123,14 @@ export async function POST(request: Request) {
           showOnBoard: false,
         });
       }
-      const question = topic || userText;
-      // Shared lesson cache: only standalone public topics (see lesson-cache/policy).
+      // A fresh topic is planned from the topic alone (no chat history), so the
+      // same topic reuses one cached lesson. Attachments/follow-ups keep context
+      // and are never cached (see lesson-cache/policy).
+      const standalone = !attachmentId && !priorLesson && Boolean(topic);
+      const question = standalone ? topicOnly(topic) : topic || userText;
       const { value: turn, cache } = await cachedPlanTurn({
         question,
-        messages,
+        messages: standalone ? [] : messages,
         diagrams,
         style,
         attachmentId,
@@ -158,7 +162,7 @@ export async function POST(request: Request) {
       planOpenTopic: attachmentId
         ? undefined
         : async (focus) =>
-            (await cachedPlanTurn({ question: focus, messages, diagrams, style })).value.plan ?? null,
+            (await cachedPlanTurn({ question: topicOnly(focus), messages: [], diagrams, style })).value.plan ?? null,
     });
     return Response.json(turn);
   } catch (error) {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseGithubRepoInput } from "@/lib/data-flow/parseRepoUrl";
+import { topicOnly } from "@/lib/lesson-cache/policy";
 
 /**
  * Job inputs as stored in async_jobs.input_ref: minimal, JSON-only, no
@@ -51,13 +52,15 @@ export function lessonInputFromBody(body: unknown): { input: LessonJobInput } | 
     return { error: "attachment_not_supported" };
   }
   if (b.priorLesson) return { error: "follow_up_not_supported" };
-  const question =
-    typeof b.topic === "string" && b.topic.trim()
-      ? b.topic
-      : typeof b.userText === "string"
-        ? b.userText
-        : "";
-  const messages = Array.isArray(b.messages)
+  // Same keying as /api/voice-tutor/turn: a named topic is planned from the
+  // topic alone, so jobs and direct requests share one cached lesson.
+  const hasTopic = typeof b.topic === "string" && b.topic.trim().length > 0;
+  const question = hasTopic
+    ? topicOnly(b.topic as string)
+    : typeof b.userText === "string"
+      ? b.userText
+      : "";
+  const messages = !hasTopic && Array.isArray(b.messages)
     ? (b.messages as Array<Record<string, unknown>>)
         .filter((m) => m && m.role === "user" && typeof m.text === "string" && typeof m.id === "string")
         .slice(-4)

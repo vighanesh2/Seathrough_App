@@ -38,6 +38,16 @@ export function screenText(text: string): string | null {
   return null;
 }
 
+
+/**
+ * A fresh topic is planned from the topic alone (no chat history), so the same
+ * topic shares one cached lesson. Stable key: trimmed, single-spaced, no
+ * trailing punctuation, lower case.
+ */
+export function topicOnly(topic: string): string {
+  return topic.replace(/\s+/g, " ").trim().replace(/[.?!…]+$/u, "").trim().toLowerCase();
+}
+
 /** Same selection brain.ts uses for its learner block (last 4 user lines). */
 export function studentSaidFor(messages: Array<{ role: string; text: string }>): string[] {
   return messages
