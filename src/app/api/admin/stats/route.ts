@@ -5,7 +5,9 @@ import { JobsStoreMissing, supabaseJobsDb } from "@/lib/jobs/db";
 import { jobOverview } from "@/lib/jobs/store";
 import type { QueueName } from "@/lib/jobs/types";
 import { lessonCacheStatus } from "@/lib/lesson-cache/admin";
+import { getLessonCacheConfig } from "@/lib/lesson-cache/config";
 import { lessonCacheMetricsSnapshot } from "@/lib/lesson-cache/metrics";
+import { readSharedMetrics } from "@/lib/lesson-cache/sharedMetrics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,7 +34,12 @@ export async function GET(request: Request) {
   const cfg = getJobsConfig();
 
   const [cache, jobs, broker] = await Promise.all([
-    section(async () => ({ status: await lessonCacheStatus(), metrics: lessonCacheMetricsSnapshot() })),
+    section(async () => {
+      const status = await lessonCacheStatus();
+      // Shared counters (all instances, today UTC); fall back to this instance's memory.
+      const shared = status.enabled ? await readSharedMetrics(getLessonCacheConfig()).catch(() => null) : null;
+      return { status, metrics: shared ?? { ...lessonCacheMetricsSnapshot(), scope: "this_instance" as const } };
+    }),
     section(() => withTimeout(jobOverview(supabaseJobsDb()), 4_000)),
     section(async () => {
       if (!cfg.brokerUrl) throw new Error("not configured");

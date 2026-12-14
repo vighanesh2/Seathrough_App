@@ -12,6 +12,7 @@ type Section<T> = { ok: true; data: T } | { ok: false; error: string };
 type CacheData = {
   status: { enabled: boolean; redisConfigured: boolean; redisReachable: boolean; pingMs: number | null };
   metrics: {
+    scope?: "today_utc" | "this_instance";
     requests: Record<string, number>;
     eligible: Record<string, { requests: number; hits: number; hitRate: number }>;
     avgDurationMs: Record<string, number>;
@@ -292,7 +293,7 @@ function CachePanel({ s, hist }: { s: Section<CacheData>; hist: number[] }) {
   const eligible = hits + misses + errors;
   const ms = (kind: string, path: string) => metrics.avgDurationMs[`${kind}:${path}`];
   return (
-    <Panel icon={<Database className="size-4" />} title="Lesson cache" health={status.redisReachable ? "ok" : "down"} note="this instance">
+    <Panel icon={<Database className="size-4" />} title="Lesson cache" health={status.redisReachable ? "ok" : "down"} note={metrics.scope === "today_utc" ? "today" : "this instance"}>
       <div className="flex items-center gap-5">
         <Ring value={eligible ? hits / eligible : null} />
         <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3">

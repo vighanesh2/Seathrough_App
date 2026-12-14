@@ -9,6 +9,7 @@ import {
   type CacheResult,
 } from "@/lib/lesson-cache/metrics";
 import { getRedis, type CacheRedis } from "@/lib/lesson-cache/redis";
+import { recordSharedOutcome } from "@/lib/lesson-cache/sharedMetrics";
 import { buildEnvelope, readEntry } from "@/lib/lesson-cache/store";
 
 /** What a route decided about caching this request. */
@@ -49,8 +50,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function withLessonCache<T>(input: WithLessonCacheInput<T>): Promise<{ value: T; cache: CacheOutcome }> {
   const started = performance.now();
   const cfg = input.config ?? getLessonCacheConfig();
-  const done = (value: T, result: CacheResult, extra?: { reason?: string; ref?: string }) => {
-    recordOutcome({ kind: input.kind, result, ms: performance.now() - started, reason: extra?.reason });
+  const done = async (value: T, result: CacheResult, extra?: { reason?: string; ref?: string }) => {
+    const ms = performance.now() - started;
+    recordOutcome({ kind: input.kind, result, ms, reason: extra?.reason });
+    await recordSharedOutcome(cfg, input.kind, result, ms);
     return { value, cache: { result, ...extra } };
   };
   const generate = async () => {
